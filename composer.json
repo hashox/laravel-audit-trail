@@ -1,0 +1,58 @@
+{
+    "name": "hashox/laravel-audit-trail",
+    "description": "Secure, database-backed audit trail for Laravel: records who changed what, when, and from where, with a publishable Blade dashboard (Tailwind/Bootstrap themes).",
+    "keywords": [
+        "laravel",
+        "audit",
+        "audit-trail",
+        "activity-log",
+        "blameable"
+    ],
+    "license": "MIT",
+    "type": "library",
+    "authors": [
+        {
+            "name": "hashox"
+        }
+    ],
+    "homepage": "https://github.com/hashox/laravel-audit-trail",
+    "require": {
+        "php": "^8.3",
+        "laravel/framework": "^12.0 || ^13.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^10.0 || ^11.0",
+        "phpunit/phpunit": "^11.0 || ^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Hashox\\AuditTrail\\": "src/"
+        },
+        "files": [
+            "src/helpers.php"
+        ]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Hashox\\AuditTrail\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Hashox\\AuditTrail\\AuditTrailServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "suggest": {
+        "filament/filament": "Required for the optional Filament admin-panel edition (^3.0)."
+    },
+    "conflict": {
+        "laravel/framework": "<12.0 || >=14.0"
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

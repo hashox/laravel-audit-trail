@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    PHPUnit configuration — hashox/laravel-audit-trail test harness.
+
+    Compatible with the declared dev range phpunit/phpunit ^11 || ^12 (the
+    <source> element exists since PHPUnit 10.1, so the prefer-lowest CI
+    corners parse this file too). The suites hold the unit tests, the feature
+    tests and the Ui tests; the Ui directory is created lazily by the later
+    dashboard work, and PHPUnit skips suite directories that are not there.
+
+    DB_* variables let the CI matrix retarget the harness to a
+    service container; with no environment set the harness defaults to an
+    in-memory SQLite run that needs no network services. Credentials below are
+    placeholders only — real values are injected as
+    GitHub Actions secrets in CI and are never committed.
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         cacheDirectory=".phpunit.cache">
+    <php>
+        <env name="DB_CONNECTION" value="sqlite"/>
+        <env name="DB_DATABASE" value=":memory:"/>
+        <env name="DB_HOST" value="127.0.0.1"/>
+        <env name="DB_PORT" value=""/>
+        <env name="DB_USERNAME" value="root"/>
+        <env name="DB_PASSWORD" value=""/>
+    </php>
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+        <testsuite name="Ui">
+            <directory>tests/Ui</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>src</directory>
+        </include>
+    </source>
+</phpunit>

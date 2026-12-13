@@ -1,0 +1,1656 @@
+<!doctype html>
+<html lang="en"
+      data-bs-theme="">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    
+    <meta name="robots" content="noindex, nofollow">
+    <title>Timeline · Audit Trail — Activity Log</title>
+    <style>/*
+|--------------------------------------------------------------------------
+| audit-trail-base.css — shared component styles for BOTH themes (AT-016)
+|--------------------------------------------------------------------------
+|
+| Normative source: ADR-0004 §3–§7 / docs/ui/theming.md §3.4, §4.2, §7.
+| Every selector is scoped under `.audit-trail-root` (wrapper contract) —
+| the package never emits unscoped/global selectors and can never restyle
+| the host. No framework dependency, no shared utility-class names (the
+| host purge can only ever see framework classes it owns). Self-hosted
+| from resources/dist per ui.assets.
+|
+| Scope: AT-016 shipped the presenter/diff subset; AT-017 (views ticket)
+| added the mandatory-and-sufficient dashboard subset below — toolbar,
+| list table, mobile cards, badges, pager and detail panels — so the
+| Tailwind/Bootstrap theme views render correctly in a host that builds no
+| CSS at all (ADR-0004 §4.1: framework utility classes in the views are
+| polish, never a rendering requirement).
+|
+| Contrast rules enforced below (ADR-0004 §6–§7):
+| - #FF9601 is NOT used for normal-size text on white (2.18:1); small
+|   accent text uses --at-accent-ink (#9A5B00 light / #FFB866 dark,
+|   >= 5.4:1). Raw accent appears only as non-text (focus rings, markers,
+|   borders >= 3:1) and as fill under ink labels (5.45:1).
+| - Dark mode swaps surface/text tokens only; brand hues never change.
+*/
+
+.audit-trail-root {
+    /* Brand + ink tokens (normative values, theming.md §7) */
+    --at-accent: #FF9601;
+    --at-accent-hover: #E68700;
+    --at-ink: #31383E;
+
+    /* Light surfaces */
+    --at-surface: #FFFFFF;
+    --at-surface-alt: #F8F9FA;
+    --at-line: #D7DBE0;
+    --at-hover: #F1F3F5;
+
+    /* Derived accent inks: the only legal small-text accent colors */
+    --at-accent-ink: #9A5B00;
+
+    /* Text tokens (ADR-0004 §6: --at-text / --at-muted, AA verified) */
+    --at-text: #31383E;
+    --at-muted: #6C757B;
+
+    /* Diff semantics: hue + glyph are redundant channels (§10.9) */
+    --at-added: #116A32;
+    --at-added-bg: #E7F6EC;
+    --at-removed: #B42318;
+    --at-removed-bg: #FDECEA;
+    --at-modified: var(--at-accent-ink);
+    --at-modified-bg: #FDF3E3;
+
+    /* Event badges (ADR-0004 §6 mapping: created green, updated sky,
+       deleted red, restored orange-tint) — hue + dot + text label. */
+    --at-ev-created: #116A32;
+    --at-ev-created-bg: #E7F6EC;
+    --at-ev-updated: #0B6A80;
+    --at-ev-updated-bg: #E3F5FB;
+    --at-ev-deleted: #B42318;
+    --at-ev-deleted-bg: #FDECEA;
+    --at-ev-restored: var(--at-accent-ink);
+    --at-ev-restored-bg: #FDF3E3;
+    --at-ev-neutral: #6C757B;
+    --at-ev-neutral-bg: #F1F3F5;
+
+    color: var(--at-ink);
+    color-scheme: light;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+        Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.5;
+}
+
+/*
+ * Dark mode (ADR-0004 §7): scoped to the wrapper attribute, never the
+ * host <html>. `on` pins dark; `auto` follows the OS preference. Brand
+ * hues (--at-accent / --at-accent-hover) are intentionally NOT redefined.
+ */
+.audit-trail-root[data-at-dark="on"] {
+    --at-surface: #31383E;
+    --at-surface-alt: #3B434B;
+    --at-line: #4A535B;
+    --at-hover: #394046;
+    --at-accent-ink: #FFB866;
+    --at-text: #F1F3F5;
+    --at-muted: #ADB5BD;
+    --at-added: #6EE7A0;
+    --at-added-bg: #23332A;
+    --at-removed: #FFA6A0;
+    --at-removed-bg: #3A2725;
+    --at-modified-bg: #3B3220;
+    --at-ev-created: #6EE7A0;
+    --at-ev-created-bg: #23332A;
+    --at-ev-updated: #6EDFF6;
+    --at-ev-updated-bg: #14323A;
+    --at-ev-deleted: #EA868F;
+    --at-ev-deleted-bg: #3A2725;
+    --at-ev-restored: #FFB866;
+    --at-ev-restored-bg: #3B3220;
+    --at-ev-neutral: #ADB5BD;
+    --at-ev-neutral-bg: #394046;
+
+    color: #F1F3F5;
+    color-scheme: dark;
+}
+
+/* `auto` resolves dark only under the OS preference — the light token set
+   above stays in effect otherwise (progressive enhancement: no JS). */
+@media (prefers-color-scheme: dark) {
+    .audit-trail-root[data-at-dark="auto"] {
+        --at-surface: #31383E;
+        --at-surface-alt: #3B434B;
+        --at-line: #4A535B;
+        --at-hover: #394046;
+        --at-accent-ink: #FFB866;
+        --at-text: #F1F3F5;
+        --at-muted: #ADB5BD;
+        --at-added: #6EE7A0;
+        --at-added-bg: #23332A;
+        --at-removed: #FFA6A0;
+        --at-removed-bg: #3A2725;
+        --at-modified-bg: #3B3220;
+        --at-ev-created: #6EE7A0;
+        --at-ev-created-bg: #23332A;
+        --at-ev-updated: #6EDFF6;
+        --at-ev-updated-bg: #14323A;
+        --at-ev-deleted: #EA868F;
+        --at-ev-deleted-bg: #3A2725;
+        --at-ev-restored: #FFB866;
+        --at-ev-restored-bg: #3B3220;
+        --at-ev-neutral: #ADB5BD;
+        --at-ev-neutral-bg: #394046;
+
+        color: #F1F3F5;
+        color-scheme: dark;
+    }
+}
+
+/* ------------------------------------------------------------------
+ * Accessibility primitives (§10.9)
+ * ------------------------------------------------------------------ */
+
+/* Keyboard focus: accent ring meets the 3:1 non-text threshold on both
+   light (#FF9601 on #FFFFFF) and dark (#FF9601 on #31383E) surfaces. */
+.audit-trail-root :focus-visible {
+    outline: 2px solid var(--at-accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+/* Screen-reader-only text (diff kind announcements, label hints). */
+.audit-trail-root .at-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ------------------------------------------------------------------
+ * Diff table (DIFF-1–DIFF-8) — shared markup for both themes; a theme
+ * may add framework-class polish but never needs Bootstrap/Tailwind.
+ * ------------------------------------------------------------------ */
+
+.audit-trail-root .at-diff-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.audit-trail-root table.at-diff {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--at-surface);
+    font-size: 0.875rem;
+}
+
+.audit-trail-root table.at-diff caption {
+    caption-side: top;
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    color: inherit;
+    font-weight: 600;
+}
+
+.audit-trail-root table.at-diff th,
+.audit-trail-root table.at-diff td {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--at-line);
+    text-align: left;
+    vertical-align: top;
+    word-break: break-word;
+}
+
+.audit-trail-root table.at-diff thead th {
+    background: var(--at-surface-alt);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.audit-trail-root table.at-diff tbody tr:hover {
+    background: var(--at-hover);
+}
+
+/* Field name and change-kind cells */
+.audit-trail-root .at-diff-field {
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+/*
+ * Kind badge: hue + glyph (+ / − / ±) carry the meaning together, so the
+ * distinction never relies on color alone (§10.9); the visible text label
+ * (Added/Removed/Modified) comes from audit-trail::messages.* keys.
+ */
+.audit-trail-root .at-diff-kind {
+    display: inline-block;
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.audit-trail-root tr.at-diff-added .at-diff-kind { color: var(--at-added); background: var(--at-added-bg); }
+.audit-trail-root tr.at-diff-removed .at-diff-kind { color: var(--at-removed); background: var(--at-removed-bg); }
+.audit-trail-root tr.at-diff-modified .at-diff-kind { color: var(--at-modified); background: var(--at-modified-bg); }
+
+.audit-trail-root tr.at-diff-added .at-diff-kind::before { content: "+ "; }
+.audit-trail-root tr.at-diff-removed .at-diff-kind::before { content: "\2212 "; }
+.audit-trail-root tr.at-diff-modified .at-diff-kind::before { content: "\00B1 "; }
+
+/* Old/new value cells: removed content is struck, added content marked,
+   both in addition to the kind badge and its text label. */
+.audit-trail-root .at-diff-old {
+    color: inherit;
+}
+
+.audit-trail-root tr.at-diff-removed .at-diff-new {
+    font-style: italic;
+    opacity: 0.8;
+}
+
+/* Formatted JSON viewer (DIFF-8, UI-11) — monospace block; content is
+   escaped by the view, white-space preserves the pretty-print layout. */
+.audit-trail-root pre.at-diff-json {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    background: var(--at-surface-alt);
+    border: 1px solid var(--at-line);
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 24rem;
+    overflow: auto;
+}
+
+/* Expandable long text (DIFF-7): native details/summary works without
+   JS and its toggle is keyboard-focusable by default (§10.9). */
+.audit-trail-root details.at-diff-long > summary {
+    cursor: pointer;
+    color: var(--at-accent-ink);
+    font-size: 0.8125rem;
+    user-select: none;
+}
+
+.audit-trail-root details.at-diff-long .at-diff-long-full {
+    margin-top: 0.25rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* Empty diff state (clear empty states, §10.9) */
+.audit-trail-root .at-diff-empty {
+    padding: 1rem 0.75rem;
+    color: var(--at-accent-ink);
+    font-size: 0.875rem;
+}
+
+/* Mobile: the table degrades to stacked blocks below md (UI responsive,
+   §10.8) — headers become inline labels via the view's data-labels. */
+@media (max-width: 767px) {
+    .audit-trail-root table.at-diff thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+    }
+
+    .audit-trail-root table.at-diff tr {
+        display: block;
+        margin-bottom: 0.5rem;
+        border: 1px solid var(--at-line);
+        border-radius: 8px;
+        background: var(--at-surface);
+    }
+
+    .audit-trail-root table.at-diff td {
+        display: block;
+        border-bottom: 0;
+    }
+
+    .audit-trail-root table.at-diff td::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--at-accent-ink);
+    }
+}
+
+/* ==================================================================
+ * Dashboard shell, toolbar, list and detail (AT-017 — DP-1–DP-3,
+ * UI-1–UI-4, UI-6–UI-11, §10.8–§10.9). Layout intent mirrors the
+ * read-only prototypes (1400px container, sticky toolbar, desktop
+ * table + mobile card list) with the ADR-0004 §6 token values; every
+ * rule below is scoped, token-driven and framework-independent, so a
+ * Tailwind host that never scans the package views still renders the
+ * exact palette and the same responsive switch at 768px.
+ * ================================================================== */
+
+.audit-trail-root .at-page {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 1rem 3rem;
+}
+
+.audit-trail-root .at-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 2rem 0 1.5rem;
+}
+
+.audit-trail-root .at-title {
+    margin: 0;
+    font-size: 1.375rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+}
+
+.audit-trail-root .at-subtitle {
+    margin: 0.25rem 0 0;
+    font-size: 0.875rem;
+    color: var(--at-muted);
+}
+
+/* Sticky filter toolbar (UI-2/UI-3/UI-4) — a GET form, fully usable
+   with JavaScript disabled (§10.9 keyboard-friendly native controls). */
+.audit-trail-root .at-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: var(--at-surface);
+    border-bottom: 1px solid var(--at-line);
+    padding: 0.75rem 0;
+    margin-bottom: 1rem;
+}
+
+.audit-trail-root .at-toolbar-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+}
+
+.audit-trail-root .at-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+}
+
+.audit-trail-root .at-field-search {
+    flex: 1 1 100%;
+}
+
+.audit-trail-root .at-label {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--at-muted);
+}
+
+.audit-trail-root .at-input,
+.audit-trail-root .at-select {
+    appearance: none;
+    background: var(--at-surface);
+    color: inherit;
+    border: 1px solid var(--at-line);
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.625rem;
+    font: inherit;
+    font-size: 0.875rem;
+    line-height: 1.25;
+    max-width: 100%;
+}
+
+.audit-trail-root .at-input:focus-visible,
+.audit-trail-root .at-select:focus-visible {
+    border-color: var(--at-accent);
+}
+
+.audit-trail-root .at-events {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.25rem 0 0;
+}
+
+.audit-trail-root .at-event-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+}
+
+/* Buttons: accent fill carries an INK label (5.45:1), never white
+   (ADR-0004 §7); secondary controls are outlined with accent-ink text. */
+.audit-trail-root .at-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 0.5rem;
+    border: 1px solid transparent;
+    padding: 0.5rem 0.875rem;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.audit-trail-root .at-btn-primary {
+    background: var(--at-accent);
+    color: var(--at-ink);
+}
+
+.audit-trail-root .at-btn-primary:hover {
+    background: var(--at-accent-hover);
+}
+
+.audit-trail-root .at-btn-ghost {
+    background: var(--at-surface);
+    border-color: var(--at-line);
+    color: var(--at-accent-ink);
+}
+
+.audit-trail-root .at-btn-ghost:hover {
+    background: var(--at-hover);
+    border-color: var(--at-accent);
+}
+
+.audit-trail-root .at-icon-btn {
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    justify-content: center;
+    color: var(--at-muted);
+}
+
+/* Validation feedback (§10.9 clear error states). */
+.audit-trail-root .at-errors {
+    margin: 0 0 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--at-ev-deleted);
+    border-radius: 0.5rem;
+    background: var(--at-ev-deleted-bg);
+    color: var(--at-ev-deleted);
+    font-size: 0.875rem;
+}
+
+.audit-trail-root .at-field-error {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--at-ev-deleted);
+}
+
+.audit-trail-root .at-results {
+    margin: 0 0 0.5rem;
+    font-size: 0.875rem;
+    color: var(--at-muted);
+}
+
+.audit-trail-root .at-results strong {
+    color: var(--at-text);
+    font-weight: 700;
+}
+
+/* Panels (list card, detail cards) */
+.audit-trail-root .at-panel {
+    background: var(--at-surface);
+    border: 1px solid var(--at-line);
+    border-radius: 0.75rem;
+    overflow: hidden;
+}
+
+.audit-trail-root .at-panel + .at-panel {
+    margin-top: 1rem;
+}
+
+.audit-trail-root .at-panel-title {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    background: var(--at-surface-alt);
+    border-bottom: 1px solid var(--at-line);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--at-muted);
+}
+
+.audit-trail-root .at-panel-body {
+    padding: 1rem;
+}
+
+/* Desktop list (§10.9 semantic table) — hidden below md, cards above. */
+.audit-trail-root .at-table-wrap {
+    display: none;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.audit-trail-root table.at-list {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+.audit-trail-root table.at-list caption {
+    caption-side: top;
+    text-align: left;
+    padding: 0.5rem 1rem;
+    font-size: 0.75rem;
+    color: var(--at-muted);
+}
+
+.audit-trail-root table.at-list th,
+.audit-trail-root table.at-list td {
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid var(--at-line);
+    text-align: left;
+    vertical-align: top;
+}
+
+.audit-trail-root table.at-list thead th {
+    background: var(--at-surface-alt);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--at-muted);
+    white-space: nowrap;
+}
+
+.audit-trail-root table.at-list tbody tr:hover {
+    background: var(--at-hover);
+}
+
+/* Mobile card list (§10.8) — the only view below md. */
+.audit-trail-root .at-cards {
+    display: block;
+}
+
+.audit-trail-root .at-card {
+    border: 1px solid var(--at-line);
+    border-radius: 0.75rem;
+    background: var(--at-surface);
+    padding: 0.875rem;
+}
+
+.audit-trail-root .at-card + .at-card {
+    margin-top: 0.75rem;
+}
+
+.audit-trail-root .at-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.audit-trail-root .at-card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 0.75rem 0;
+}
+
+.audit-trail-root .at-card-label {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--at-muted);
+}
+
+/* Actor cell: initials avatar + name/email (prototype anatomy) */
+.audit-trail-root .at-actor {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-width: 0;
+}
+
+.audit-trail-root .at-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: none;
+    border-radius: 999px;
+    background: var(--at-surface-alt);
+    color: var(--at-accent-ink);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.audit-trail-root .at-actor-name {
+    display: block;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.audit-trail-root .at-actor-sub {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--at-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Event badge: hue + leading dot + translated text (§10.9) */
+.audit-trail-root .at-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    padding: 0.125rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.audit-trail-root .at-badge-dot {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 999px;
+    background: currentColor;
+}
+
+.audit-trail-root .at-badge-created { color: var(--at-ev-created); background: var(--at-ev-created-bg); }
+.audit-trail-root .at-badge-updated { color: var(--at-ev-updated); background: var(--at-ev-updated-bg); }
+.audit-trail-root .at-badge-deleted { color: var(--at-ev-deleted); background: var(--at-ev-deleted-bg); }
+.audit-trail-root .at-badge-restored { color: var(--at-ev-restored); background: var(--at-ev-restored-bg); }
+.audit-trail-root .at-badge-neutral { color: var(--at-ev-neutral); background: var(--at-ev-neutral-bg); }
+
+/* Changed-field chips, URL/IP mono detail */
+.audit-trail-root .at-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.audit-trail-root .at-chip {
+    display: inline-block;
+    border-radius: 0.375rem;
+    background: var(--at-surface-alt);
+    color: var(--at-text);
+    padding: 0.0625rem 0.375rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.6875rem;
+    overflow-wrap: anywhere;
+}
+
+.audit-trail-root .at-chip-more {
+    background: var(--at-ev-restored-bg);
+    color: var(--at-accent-ink);
+}
+
+.audit-trail-root .at-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+
+.audit-trail-root .at-muted {
+    color: var(--at-muted);
+}
+
+.audit-trail-root .at-truncate {
+    display: block;
+    max-width: 22rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Row / detail actions — real <a> elements, keyboard-operable (§10.9) */
+.audit-trail-root .at-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+}
+
+.audit-trail-root .at-link {
+    color: var(--at-accent-ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.audit-trail-root .at-link:hover {
+    color: var(--at-accent);
+}
+
+/* Pagination (UI-1) */
+.audit-trail-root .at-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--at-line);
+    background: var(--at-surface-alt);
+}
+
+.audit-trail-root .at-pager-list {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.audit-trail-root .at-pager-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2rem;
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--at-line);
+    border-radius: 0.5rem;
+    background: var(--at-surface);
+    color: var(--at-text);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.audit-trail-root .at-pager-link:hover {
+    background: var(--at-hover);
+    border-color: var(--at-accent);
+}
+
+.audit-trail-root .at-pager-link[aria-current="page"] {
+    background: var(--at-accent);
+    border-color: var(--at-accent);
+    color: var(--at-ink);
+}
+
+.audit-trail-root .at-pager-link[aria-disabled="true"] {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+/* Empty state (UI-6) */
+.audit-trail-root .at-empty {
+    padding: 3rem 1rem;
+    text-align: center;
+}
+
+.audit-trail-root .at-empty-title {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.audit-trail-root .at-empty-text {
+    margin: 0 0 1.25rem;
+    font-size: 0.875rem;
+    color: var(--at-muted);
+}
+
+/* Detail page: definition lists and the two-column value grid */
+.audit-trail-root .at-dl {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin: 0;
+}
+
+.audit-trail-root .at-dl-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--at-line);
+}
+
+.audit-trail-root .at-dl-row:last-child {
+    border-bottom: 0;
+}
+
+.audit-trail-root .at-dt {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--at-muted);
+}
+
+.audit-trail-root .at-dd {
+    margin: 0;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.audit-trail-root .at-values-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.audit-trail-root .at-value-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.audit-trail-root .at-value-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: 0.375rem;
+}
+
+.audit-trail-root .at-value-item + .at-value-item {
+    border-top: 1px solid var(--at-line);
+}
+
+/* UI-10 / DIFF-1: only changed values are highlighted */
+.audit-trail-root .at-value-changed {
+    background: var(--at-modified-bg);
+    box-shadow: inset 3px 0 0 var(--at-modified);
+}
+
+.audit-trail-root .at-value-key {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+    color: var(--at-muted);
+    flex: none;
+}
+
+/* UI-11 raw JSON viewer — monospace, escaped by the view (SEC-7) */
+.audit-trail-root details.at-json {
+    border: 1px solid var(--at-line);
+    border-radius: 0.75rem;
+    background: var(--at-surface);
+}
+
+.audit-trail-root details.at-json > summary {
+    cursor: pointer;
+    padding: 0.75rem 1rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--at-accent-ink);
+    user-select: none;
+}
+
+.audit-trail-root pre.at-json-block {
+    margin: 0;
+    padding: 1rem;
+    border-top: 1px solid var(--at-line);
+    background: var(--at-surface-alt);
+    color: var(--at-text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    overflow: auto;
+    max-height: 32rem;
+    white-space: pre;
+    overflow-wrap: normal;
+}
+
+.audit-trail-root .at-breadcrumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 1.25rem 0 0.5rem;
+    font-size: 0.875rem;
+}
+
+/* ------------------------------------------------------------------
+ * View switch + timeline (AT-034, §18.1) — shared markup for both
+ * themes. The switch is two real links (no JS, ADR-0004 §8); the
+ * timeline is one single-column rail, so it is already the narrowest
+ * useful layout and only gains breathing room from md up (see the
+ * min-width block below). Contrast: the active pill is ink-on-accent
+ * (5.45:1, ADR-0004 §6), inactive pills use --at-accent-ink on a
+ * surface, and the rail/marker colors are non-text (>= 3:1).
+ * ------------------------------------------------------------------ */
+
+.audit-trail-root .at-view-switch {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin-bottom: 0.75rem;
+}
+
+.audit-trail-root .at-view-switch-link {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--at-line);
+    border-radius: 999px;
+    padding: 0.25rem 0.75rem;
+    background: var(--at-surface);
+    color: var(--at-accent-ink);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.audit-trail-root .at-view-switch-link:hover {
+    background: var(--at-hover);
+    border-color: var(--at-accent);
+}
+
+.audit-trail-root .at-view-switch-link[aria-current="true"] {
+    border-color: var(--at-accent);
+    background: var(--at-accent);
+    color: var(--at-ink);
+}
+
+.audit-trail-root .at-timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.audit-trail-root .at-timeline-day + .at-timeline-day {
+    margin-top: 1.5rem;
+}
+
+.audit-trail-root .at-timeline-day-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0 0 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--at-accent-ink);
+}
+
+.audit-trail-root .at-timeline-count {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--at-muted);
+}
+
+/* The rail: a left border on the entry list, with each entry's marker
+   centered on it (offset = the list's padding-left + half the marker box). */
+.audit-trail-root .at-timeline-entries {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 1rem;
+    border-left: 2px solid var(--at-line);
+}
+
+.audit-trail-root .at-timeline-entry {
+    position: relative;
+    padding: 0 0 1rem 0.75rem;
+}
+
+.audit-trail-root .at-timeline-entry:last-child {
+    padding-bottom: 0;
+}
+
+.audit-trail-root .at-timeline-marker {
+    position: absolute;
+    left: calc(-1rem - 7px);
+    top: 0.3125rem;
+    width: 0.625rem;
+    height: 0.625rem;
+    border: 2px solid var(--at-surface);
+    border-radius: 999px;
+    background: var(--at-ev-neutral);
+}
+
+/* Event hues reuse the badge tokens; unknown/custom event names simply keep
+   the neutral marker (the badge next to it carries the stored name as text,
+   so the marker is never the only channel — §10.9). */
+.audit-trail-root .at-timeline-marker[data-at-event="created"] { background: var(--at-ev-created); }
+.audit-trail-root .at-timeline-marker[data-at-event="updated"] { background: var(--at-ev-updated); }
+.audit-trail-root .at-timeline-marker[data-at-event="deleted"] { background: var(--at-ev-deleted); }
+.audit-trail-root .at-timeline-marker[data-at-event="restored"] { background: var(--at-ev-restored); }
+
+.audit-trail-root .at-timeline-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0 0 0.25rem;
+}
+
+.audit-trail-root .at-timeline-time {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--at-text);
+}
+
+.audit-trail-root .at-timeline-actor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.375rem;
+    font-size: 0.875rem;
+}
+
+.audit-trail-root .at-timeline-fields {
+    margin: 0 0 0.5rem;
+}
+
+.audit-trail-root .at-timeline-entry .at-actions {
+    gap: 0.75rem;
+}
+
+/* Progressive enhancement only: the dark-mode toggle is unhidden by the
+   inline auto-mode script, so no-JS users never see an inert control
+   (ADR-0004 §3/§8 — inert prototype buttons must not ship as features).
+   `prefers-reduced-motion` kills the 300ms transitions (§10.9). */
+@media (min-width: 768px) {
+    .audit-trail-root .at-page {
+        padding: 0 2rem 3rem;
+    }
+
+    .audit-trail-root .at-title {
+        font-size: 1.5rem;
+    }
+
+    .audit-trail-root .at-field-search {
+        flex: 0 1 18rem;
+    }
+
+    .audit-trail-root .at-table-wrap {
+        display: block;
+    }
+
+    .audit-trail-root .at-cards {
+        display: none;
+    }
+
+    .audit-trail-root .at-dl {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 1.5rem;
+    }
+
+    .audit-trail-root .at-dl-row {
+        flex-direction: row;
+        align-items: baseline;
+        gap: 1rem;
+    }
+
+    .audit-trail-root .at-dt {
+        flex: 0 0 9.5rem;
+    }
+
+    .audit-trail-root .at-values-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    /* Timeline (AT-034): more rail breathing room from md up — the marker
+       offset must always equal the entry list's padding-left + 7px. */
+    .audit-trail-root .at-timeline-entries {
+        padding-left: 1.5rem;
+    }
+
+    .audit-trail-root .at-timeline-entry {
+        padding-left: 1.25rem;
+    }
+
+    .audit-trail-root .at-timeline-marker {
+        left: calc(-1.5rem - 7px);
+    }
+
+    .audit-trail-root .at-timeline-head {
+        gap: 0.5rem;
+    }
+}
+
+.audit-trail-root .at-icon {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .audit-trail-root,
+    .audit-trail-root *,
+    .audit-trail-root *::before,
+    .audit-trail-root *::after {
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+}
+</style>
+
+            
+        <script>
+            (function () {
+                try {
+                    var pin = localStorage.getItem('audit-trail:dark-mode');
+
+                    if (pin !== 'light' && pin !== 'dark') {
+                        pin = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                    }
+
+                    document.documentElement.setAttribute('data-bs-theme', pin);
+                    document.documentElement.classList.toggle('dark', pin === 'dark');
+                } catch (e) { /* storage disabled: CSS media-query floor stands */ }
+            }());
+        </script>
+    </head>
+<body class="min-h-screen bg-white text-[#31383E]" style="background:var(--bs-body-bg,#fff);color:var(--bs-body-color,#31383E)">
+    <div class="audit-trail-root"
+     id="audit-trail"
+     data-at-theme="bootstrap"
+     data-at-dark="auto"
+     style="min-height:100vh">
+    
+            
+        <script>
+            (function (root) {
+                try {
+                    var pin = localStorage.getItem('audit-trail:dark-mode');
+                    if (pin !== 'light' && pin !== 'dark') {
+                        pin = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                    }
+                    root.setAttribute('data-at-dark', pin === 'dark' ? 'on' : 'off');
+                    root.setAttribute('data-bs-theme', pin);
+                    root.classList.toggle('dark', pin === 'dark');
+                } catch (e) { /* storage disabled: media-query floor stands */ }
+            }(document.currentScript.parentElement));
+        </script>
+    
+    <header class="container-xl at-header px-3 px-md-5 pt-4 pb-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <h1 class="at-title h4 fw-bold mb-0">
+                Audit Log
+            </h1>
+
+                            
+                <button type="button" class="at-btn at-icon-btn btn btn-sm btn-outline-secondary d-none"
+                        data-at-toggle
+                        aria-label="Toggle dark mode"
+                        aria-pressed="false">
+                    <svg class="at-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" width="18" height="18">
+                        <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"></circle>
+                        <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+                    </svg>
+                </button>
+                <script>
+                    (function () {
+                        var KEY = 'audit-trail:dark-mode';
+
+                        function apply(root, dark) {
+                            root.setAttribute('data-at-dark', dark ? 'on' : 'off');
+                            root.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
+                            root.classList.toggle('dark', dark);
+                        }
+
+                        // Unhide toggle after resolver ran
+                        var root = document.querySelector('.audit-trail-root');
+                        var btn = root && root.querySelector('[data-at-toggle]');
+                        if (btn) { btn.classList.remove('d-none'); }
+
+                        if (!root) return;
+
+                        root.addEventListener('click', function (event) {
+                            var button = event.target.closest('[data-at-toggle]');
+                            if (!button) return;
+                            var dark = root.getAttribute('data-at-dark') !== 'on';
+                            apply(root, dark);
+                            button.setAttribute('aria-pressed', dark ? 'true' : 'false');
+                            try { localStorage.setItem(KEY, dark ? 'dark' : 'light'); } catch (e) {}
+                        });
+
+                        // Cross-tab sync (§7)
+                        document.addEventListener('storage', function (event) {
+                            if (event.key !== KEY) return;
+                            document.querySelectorAll('.audit-trail-root').forEach(function (r) {
+                                apply(r, event.newValue === 'dark');
+                            });
+                        });
+                    }());
+                </script>
+                    </div>
+    </header>
+
+    <main class="container-xl at-page px-3 px-md-5 pb-5">
+            <nav class="at-breadcrumbs d-flex flex-wrap align-items-center gap-2 mb-3 small" aria-label="Timeline">
+        <a class="at-link text-decoration-none" href="http://localhost/audit-trail">Back to audit log</a>
+        <span class="at-muted" aria-hidden="true">/</span>
+        <a class="at-link text-decoration-none" href="http://localhost/audit-trail/model/Hashox%5CAuditTrail%5CTests%5CFeature%5CRenderDemoPost/45?sort=newest&amp;page=1&amp;per_page=25">Model history</a>
+        <span class="at-muted" aria-hidden="true">/</span>
+        <span aria-current="page">Timeline</span>
+    </nav>
+
+    
+    <section class="at-panel card mb-4" aria-labelledby="at-history-heading">
+        <h2 class="at-panel-title card-header fw-semibold py-2" id="at-history-heading">History for RenderDemoPost #45</h2>
+
+        <div class="at-panel-body card-body py-2">
+            <p class="at-muted small mb-0">
+                Audited type:
+                <span class="at-mono">Hashox\AuditTrail\Tests\Feature\RenderDemoPost</span>
+                <span class="at-muted" aria-hidden="true">·</span>
+                Record:
+                <span class="at-mono">45</span>
+            </p>
+        </div>
+    </section>
+
+    
+    
+    <section class="at-toolbar card card-body mb-4 py-3" aria-labelledby="at-timeline-controls">
+        <h2 id="at-timeline-controls" class="at-sr-only">Filters</h2>
+
+        
+        <nav class="at-view-switch btn-group btn-group-sm mb-3" role="group" aria-label="View">
+            <a class="at-view-switch-link btn btn-outline-secondary" href="http://localhost/audit-trail/model/Hashox%5CAuditTrail%5CTests%5CFeature%5CRenderDemoPost/45?sort=newest&amp;page=1&amp;per_page=25">
+                Table view
+            </a>
+            <a class="at-view-switch-link btn btn-outline-secondary" href="http://localhost/audit-trail/model/Hashox%5CAuditTrail%5CTests%5CFeature%5CRenderDemoPost/45?view=timeline&amp;sort=newest&amp;page=1&amp;per_page=25" aria-current="true">
+                Timeline view
+            </a>
+        </nav>
+
+        <form method="get" action="http://localhost/audit-trail/model/Hashox%5CAuditTrail%5CTests%5CFeature%5CRenderDemoPost/45" class="at-toolbar-form row g-2 align-items-end" aria-label="Filter audit log entries">
+            
+            <input type="hidden" name="view" value="timeline">
+
+            <div class="at-field at-field-search col-12 col-md-auto">
+                <label class="at-label form-label" for="at-input-search">Search</label>
+                <input class="at-input form-control form-control-sm" id="at-input-search" type="search"
+                       name="search" maxlength="255"
+                       value=""
+                       placeholder="Search user, model, record, IP, URL, event…">
+            </div>
+
+            <div class="at-field col-auto">
+                <label class="at-label form-label" for="at-input-sort">Sort</label>
+                <select class="at-select form-select form-select-sm" id="at-input-sort" name="sort">
+                                            <option value="newest" selected>
+                            Newest first
+                        </option>
+                                            <option value="oldest" >
+                            Oldest first
+                        </option>
+                                    </select>
+            </div>
+
+            <div class="at-field col-auto">
+                <label class="at-label form-label" for="at-input-per-page">Per page</label>
+                <select class="at-select form-select form-select-sm" id="at-input-per-page" name="per_page">
+                                            <option value="10" >10</option>
+                                            <option value="25" selected>25</option>
+                                            <option value="50" >50</option>
+                                            <option value="100" >100</option>
+                                    </select>
+            </div>
+
+            <div class="at-actions col-auto d-flex align-items-end gap-2">
+                <button class="at-btn at-btn-primary btn btn-sm btn-primary" type="submit">Apply</button>
+                <a class="at-btn at-btn-ghost btn btn-sm btn-outline-secondary" href="http://localhost/audit-trail/model/Hashox%5CAuditTrail%5CTests%5CFeature%5CRenderDemoPost/45?view=timeline">Clear all filters</a>
+            </div>
+        </form>
+    </section>
+
+            <p class="at-results small mb-2" aria-live="polite">
+            Showing 1 to 6 of 6 entries
+        </p>
+    
+    <div class="at-panel card">
+                    <div class="at-panel-body card-body p-3 p-md-4">
+                
+                <ol class="at-timeline list-unstyled mb-0" aria-labelledby="at-history-heading">
+                                            <li class="at-timeline-day mb-4">
+                            <h3 class="at-timeline-day-head d-flex flex-wrap align-items-baseline gap-2 h6 fw-bold mb-3">
+                                                                    <time datetime="2026-11-21">Sat, 21 Nov 2026</time>
+                                                                <span class="at-timeline-count badge rounded-pill bg-light text-dark fw-normal">
+                                    2 entries
+                                </span>
+                            </h3>
+
+                            <ol class="at-timeline-entries list-unstyled mb-0">
+                                                                                                        <li class="at-timeline-entry">
+                                        <span class="at-timeline-marker" data-at-event="updated" aria-hidden="true"></span>
+
+                                        <div class="at-timeline-body">
+                                            <p class="at-timeline-head d-flex flex-wrap align-items-center gap-2 mb-1">
+                                                
+                                                                                                    <time class="at-timeline-time small text-nowrap" datetime="2026-11-21T11:02:00+00:00">
+                                                        2026-11-21 11:02:00
+                                                    </time>
+                                                
+                                                
+                                                <span class="at-badge badge at-badge-updated">
+                                                    <span class="at-badge-dot" aria-hidden="true"></span>
+                                                    Updated
+                                                </span>
+
+                                                <span class="at-mono small" style="color:var(--at-muted,#6C757B)">#6</span>
+                                            </p>
+
+                                            
+                                            <p class="at-timeline-actor d-flex align-items-center gap-2 mb-1">
+                                                <span class="at-avatar rounded-circle d-inline-flex align-items-center justify-content-center" style="width:1.75rem;height:1.75rem;font-size:.65rem;background:var(--at-accent-bg,rgba(255,150,1,.12));color:var(--at-accent-ink,#9A5B00);font-weight:700" aria-hidden="true">Al</span>
+                                                <span class="at-actor-name fw-semibold small">Alan Turing</span>
+                                                                                                    <span class="at-actor-sub small" style="color:var(--at-muted,#6C757B)">alan@example.test</span>
+                                                                                            </p>
+
+                                            
+                                            <p class="at-timeline-fields mb-2">
+                                                <span class="at-sr-only">Changed fields: </span>
+                                                                                                    <span class="at-chips d-inline-flex flex-wrap gap-1">
+                                                                                                                    <span class="at-chip badge bg-light text-dark fw-normal">title</span>
+                                                                                                                                                                    </span>
+                                                                                            </p>
+
+                                            
+                                            <span class="at-actions d-inline-flex gap-1">
+                                                <a class="at-link btn btn-sm btn-outline-primary py-0 px-2" href="http://localhost/audit-trail/6">
+                                                    View details
+                                                </a>
+                                                <a class="at-link btn btn-sm btn-outline-secondary py-0 px-2" href="http://localhost/audit-trail/6/diff">
+                                                    Diff
+                                                </a>
+                                            </span>
+                                        </div>
+                                    </li>
+                                                                                                        <li class="at-timeline-entry">
+                                        <span class="at-timeline-marker" data-at-event="restored" aria-hidden="true"></span>
+
+                                        <div class="at-timeline-body">
+                                            <p class="at-timeline-head d-flex flex-wrap align-items-center gap-2 mb-1">
+                                                
+                                                                                                    <time class="at-timeline-time small text-nowrap" datetime="2026-11-21T10:30:00+00:00">
+                                                        2026-11-21 10:30:00
+                                                    </time>
+                                                
+                                                
+                                                <span class="at-badge badge at-badge-restored">
+                                                    <span class="at-badge-dot" aria-hidden="true"></span>
+                                                    Restored
+                                                </span>
+
+                                                <span class="at-mono small" style="color:var(--at-muted,#6C757B)">#5</span>
+                                            </p>
+
+                                            
+                                            <p class="at-timeline-actor d-flex align-items-center gap-2 mb-1">
+                                                <span class="at-avatar rounded-circle d-inline-flex align-items-center justify-content-center" style="width:1.75rem;height:1.75rem;font-size:.65rem;background:var(--at-accent-bg,rgba(255,150,1,.12));color:var(--at-accent-ink,#9A5B00);font-weight:700" aria-hidden="true">Al</span>
+                                                <span class="at-actor-name fw-semibold small">Alan Turing</span>
+                                                                                                    <span class="at-actor-sub small" style="color:var(--at-muted,#6C757B)">alan@example.test</span>
+                                                                                            </p>
+
+                                            
+                                            <p class="at-timeline-fields mb-2">
+                                                <span class="at-sr-only">Changed fields: </span>
+                                                                                                    <span class="at-chips d-inline-flex flex-wrap gap-1">
+                                                                                                                    <span class="at-chip badge bg-light text-dark fw-normal">title</span>
+                                                                                                                                                                    </span>
+                                                                                            </p>
+
+                                            
+                                            <span class="at-actions d-inline-flex gap-1">
+                                                <a class="at-link btn btn-sm btn-outline-primary py-0 px-2" href="http://localhost/audit-trail/5">
+                                                    View details
+                                                </a>
+                                                <a class="at-link btn btn-sm btn-outline-secondary py-0 px-2" href="http://localhost/audit-trail/5/diff">
+                                                    Diff
+                                                </a>
+                                            </span>
+                                        </div>
+                                    </li>
+                                                            </ol>
+                        </li>
+                                            <li class="at-timeline-day mb-4">
+                            <h3 class="at-timeline-day-head d-flex flex-wrap align-items-baseline gap-2 h6 fw-bold mb-3">
+                                                                    <time datetime="2026-11-20">Fri, 20 Nov 2026</time>
+                                                                <span class="at-timeline-count badge rounded-pill bg-light text-dark fw-normal">
+                                    2 entries
+                                </span>
+                            </h3>
+
+                            <ol class="at-timeline-entries list-unstyled mb-0">
+                                                                                                        <li class="at-timeline-entry">
+                                        <span class="at-timeline-marker" data-at-event="deleted" aria-hidden="true"></span>
+
+                                        <div class="at-timeline-body">
+                                            <p class="at-timeline-head d-flex flex-wrap align-items-center gap-2 mb-1">
+                                                
+                                                                                                    <time class="at-timeline-time small text-nowrap" datetime="2026-11-20T14:12:00+00:00">
+                                                        2026-11-20 14:12:00
+                                                    </time>
+                                                
+                                                
+                                                <span class="at-badge badge at-badge-deleted">
+                                                    <span class="at-badge-dot" aria-hidden="true"></span>
+                                                    Deleted
+                                                </span>
+
+                                                <span class="at-mono small" style="color:var(--at-muted,#6C757B)">#4</span>
+                                            </p>
+
+                                            
+                                            <p class="at-timeline-actor d-flex align-items-center gap-2 mb-1">
+                                                <span class="at-avatar rounded-circle d-inline-flex align-items-center justify-content-center" style="width:1.75rem;height:1.75rem;font-size:.65rem;background:var(--at-accent-bg,rgba(255,150,1,.12));color:var(--at-accent-ink,#9A5B00);font-weight:700" aria-hidden="true">Sy</span>
+                                                <span class="at-actor-name fw-semibold small">System</span>
+                                                                                            </p>
+
+                                            
+                                            <p class="at-timeline-fields mb-2">
+                                                <span class="at-sr-only">Changed fields: </span>
+                                                                                                    <span class="at-chips d-inline-flex flex-wrap gap-1">
+                                                                                                                    <span class="at-chip badge bg-light text-dark fw-normal">title</span>
+                                                                                                                                                                    </span>
+                                                                                            </p>
+
+                                            
+                                            <span class="at-actions d-inline-flex gap-1">
+                                                <a class="at-link btn btn-sm btn-outline-primary py-0 px-2" href="http://localhost/audit-trail/4">
+                                                    View details
+                                                </a>
+                                                <a class="at-link btn btn-sm btn-outline-secondary py-0 px-2" href="http://localhost/audit-trail/4/diff">
+                                                    Diff
+                                                </a>
+                                            </span>
+                                        </div>
+                                    </li>
+                                                                                                        <li class="at-timeline-entry">
+                                        <span class="at-timeline-marker" data-at-event="updated" aria-hidden="true"></span>
+
+                                        <div class="at-timeline-body">
+                                            <p class="at-timeline-head d-flex flex-wrap align-items-center gap-2 mb-1">
+                                                
+                                                                                                    <time class="at-timeline-time small text-nowrap" datetime="2026-11-20T14:10:00+00:00">
+                                                        2026-11-20 14:10:00
+                                                    </time>
+                                                
+                                                
+                                                <span class="at-badge badge at-badge-updated">
+                                                    <span class="at-badge-dot" aria-hidden="true"></span>
+                                                    Updated
+                                                </span>
+
+                                                <span class="at-mono small" style="color:var(--at-muted,#6C757B)">#3</span>
+                                            </p>
+
+                                            
+                                            <p class="at-timeline-actor d-flex align-items-center gap-2 mb-1">
+                                                <span class="at-avatar rounded-circle d-inline-flex align-items-center justify-content-center" style="width:1.75rem;height:1.75rem;font-size:.65rem;background:var(--at-accent-bg,rgba(255,150,1,.12));color:var(--at-accent-ink,#9A5B00);font-weight:700" aria-hidden="true">Gr</span>
+                                                <span class="at-actor-name fw-semibold small">Grace Hopper</span>
+                                                                                                    <span class="at-actor-sub small" style="color:var(--at-muted,#6C757B)">grace@example.test</span>
+                                                                                            </p>
+
+                                            
+                                            <p class="at-timeline-fields mb-2">
+                                                <span class="at-sr-only">Changed fields: </span>
+                                                                                                    <span class="at-chips d-inline-flex flex-wrap gap-1">
+                                                                                                                    <span class="at-chip badge bg-light text-dark fw-normal">price</span>
+                                                                                                                    <span class="at-chip badge bg-light text-dark fw-normal">stock</span>
+                                                                                                                    <span class="at-chip badge bg-light text-dark fw-normal">sku</span>
+                                                                                                                                                                            <span class="at-chip at-chip-more badge bg-light fw-normal" style="color:var(--at-accent-ink,#9A5B00)">
+                                                                +1 more
+                                                            </span>
+                                                                                                            </span>
+                                                                                            </p>
+
+                                            
+                                            <span class="at-actions d-inline-flex gap-1">
+                                                <a class="at-link btn btn-sm btn-outline-primary py-0 px-2" href="http://localhost/audit-trail/3">
+                                                    View details
+                                                </a>
+                                                <a class="at-link btn btn-sm btn-outline-secondary py-0 px-2" href="http://localhost/audit-trail/3/diff">
+                                                    Diff
+                                                </a>
+                                            </span>
+                                        </div>
+                                    </li>
+                                                            </ol>
+                        </li>
+                                            <li class="at-timeline-day mb-4">
+                            <h3 class="at-timeline-day-head d-flex flex-wrap align-items-baseline gap-2 h6 fw-bold mb-3">
+                                                                    <time datetime="2026-11-18">Wed, 18 Nov 2026</time>
+                                                                <span class="at-timeline-count badge rounded-pill bg-light text-dark fw-normal">
+                                    2 entries
+                                </span>
+                            </h3>
+
+                            <ol class="at-timeline-entries list-unstyled mb-0">
+                                                                                                        <li class="at-timeline-entry">
+                                        <span class="at-timeline-marker" data-at-event="updated" aria-hidden="true"></span>
+
+                                        <div class="at-timeline-body">
+                                            <p class="at-timeline-head d-flex flex-wrap align-items-center gap-2 mb-1">
+                                                
+                                                                                                    <time class="at-timeline-time small text-nowrap" datetime="2026-11-18T16:45:00+00:00">
+                                                        2026-11-18 16:45:00
+                                                    </time>
+                                                
+                                                
+                                                <span class="at-badge badge at-badge-updated">
+                                                    <span class="at-badge-dot" aria-hidden="true"></span>
+                                                    Updated
+                                                </span>
+
+                                                <span class="at-mono small" style="color:var(--at-muted,#6C757B)">#2</span>
+                                            </p>
+
+                                            
+                                            <p class="at-timeline-actor d-flex align-items-center gap-2 mb-1">
+                                                <span class="at-avatar rounded-circle d-inline-flex align-items-center justify-content-center" style="width:1.75rem;height:1.75rem;font-size:.65rem;background:var(--at-accent-bg,rgba(255,150,1,.12));color:var(--at-accent-ink,#9A5B00);font-weight:700" aria-hidden="true">Ad</span>
+                                                <span class="at-actor-name fw-semibold small">Ada Lovelace</span>
+                                                                                                    <span class="at-actor-sub small" style="color:var(--at-muted,#6C757B)">ada@example.test</span>
+                                                                                            </p>
+
+                                            
+                                            <p class="at-timeline-fields mb-2">
+                                                <span class="at-sr-only">Changed fields: </span>
+                                                                                                    <span class="at-chips d-inline-flex flex-wrap gap-1">
+                                                                                                                    <span class="at-chip badge bg-light text-dark fw-normal">status</span>
+                                                                                                                                                                    </span>
+                                                                                            </p>
+
+                                            
+                                            <span class="at-actions d-inline-flex gap-1">
+                                                <a class="at-link btn btn-sm btn-outline-primary py-0 px-2" href="http://localhost/audit-trail/2">
+                                                    View details
+                                                </a>
+                                                <a class="at-link btn btn-sm btn-outline-secondary py-0 px-2" href="http://localhost/audit-trail/2/diff">
+                                                    Diff
+                                                </a>
+                                            </span>
+                                        </div>
+                                    </li>
+                                                                                                        <li class="at-timeline-entry">
+                                        <span class="at-timeline-marker" data-at-event="created" aria-hidden="true"></span>
+
+                                        <div class="at-timeline-body">
+                                            <p class="at-timeline-head d-flex flex-wrap align-items-center gap-2 mb-1">
+                                                
+                                                                                                    <time class="at-timeline-time small text-nowrap" datetime="2026-11-18T09:00:00+00:00">
+                                                        2026-11-18 09:00:00
+                                                    </time>
+                                                
+                                                
+                                                <span class="at-badge badge at-badge-created">
+                                                    <span class="at-badge-dot" aria-hidden="true"></span>
+                                                    Created
+                                                </span>
+
+                                                <span class="at-mono small" style="color:var(--at-muted,#6C757B)">#1</span>
+                                            </p>
+
+                                            
+                                            <p class="at-timeline-actor d-flex align-items-center gap-2 mb-1">
+                                                <span class="at-avatar rounded-circle d-inline-flex align-items-center justify-content-center" style="width:1.75rem;height:1.75rem;font-size:.65rem;background:var(--at-accent-bg,rgba(255,150,1,.12));color:var(--at-accent-ink,#9A5B00);font-weight:700" aria-hidden="true">Ad</span>
+                                                <span class="at-actor-name fw-semibold small">Ada Lovelace</span>
+                                                                                                    <span class="at-actor-sub small" style="color:var(--at-muted,#6C757B)">ada@example.test</span>
+                                                                                            </p>
+
+                                            
+                                            <p class="at-timeline-fields mb-2">
+                                                <span class="at-sr-only">Changed fields: </span>
+                                                                                                    <span class="at-chips d-inline-flex flex-wrap gap-1">
+                                                                                                                    <span class="at-chip badge bg-light text-dark fw-normal">title</span>
+                                                                                                                    <span class="at-chip badge bg-light text-dark fw-normal">body</span>
+                                                                                                                    <span class="at-chip badge bg-light text-dark fw-normal">status</span>
+                                                                                                                                                                    </span>
+                                                                                            </p>
+
+                                            
+                                            <span class="at-actions d-inline-flex gap-1">
+                                                <a class="at-link btn btn-sm btn-outline-primary py-0 px-2" href="http://localhost/audit-trail/1">
+                                                    View details
+                                                </a>
+                                                <a class="at-link btn btn-sm btn-outline-secondary py-0 px-2" href="http://localhost/audit-trail/1/diff">
+                                                    Diff
+                                                </a>
+                                            </span>
+                                        </div>
+                                    </li>
+                                                            </ol>
+                        </li>
+                                    </ol>
+            </div>
+
+                        </div>
+    </main>
+</div>
+
+    <footer class="container-xl px-3 px-md-5 pt-4 pb-5 small" style="color:var(--bs-secondary-color,#6C757B)">
+        Audit Trail — Activity Log
+    </footer>
+</body>
+</html>

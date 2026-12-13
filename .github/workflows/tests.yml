@@ -1,0 +1,287 @@
+# CI test matrix for hashox/laravel-audit-trail.
+#
+# Encodes EXACTLY the support matrix agreed in the compatibility decision. Nothing
+# may be documented as "supported" unless its job is green here. Together the jobs
+# cover every PHP/Laravel pairing, each database engine, the whole suite on every
+# database job, and the Blade render checks.
+#
+# Coverage tiers:
+#   Full cross-product  : Laravel 13 x PHP 8.3 x all 6 DBs
+#   Reduced coverage    : every other pairing x {MySQL 8.4, PostgreSQL 16, SQLite}
+#   Dependency corners  : prefer-lowest on (L12 x 8.3) and (L13 x 8.5)
+#   Frontend            : Blade render on primary pairing L13 x 8.4 x SQLite
+#   PHP 8.6             : non-blocking evidence job (allow_failure)
+#
+# Never executed here (no GitHub runner/Docker in this environment) — it is
+# authored to the signed matrix, and the maintainer confirms job coverage on the
+# first push. All DB credentials are throwaway placeholders scoped to
+# ephemeral service containers; no real secret is declared or logged.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '30 3 * * 1'   # weekly confidence run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COMPOSER_NO_INTERACTION: '1'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # SQLite runs the whole suite for every supported PHP/Laravel pairing without
+  # any service container (harness default; proof that no network services are
+  # needed). The suite itself asserts SQLite JSON1 availability.
+  # ---------------------------------------------------------------------------
+  sqlite:
+    name: SQLite · Laravel ${{ matrix.laravel }} · PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { laravel: '13', php: '8.3', testbench: '11' }   # primary / full-cross pairing
+          - { laravel: '13', php: '8.4', testbench: '11' }   # reduced
+          - { laravel: '13', php: '8.5', testbench: '11' }   # reduced
+          - { laravel: '12', php: '8.3', testbench: '10' }   # reduced / best-effort
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, json, pdo, sqlite3, pdo_sqlite
+          coverage: none
+
+      - name: Pin Laravel ${{ matrix.laravel }} + Testbench ${{ matrix.testbench }}
+        run: |
+          composer require --no-update --dev \
+            "laravel/framework:^${{ matrix.laravel }}.0" \
+            "orchestra/testbench:^${{ matrix.testbench }}.0"
+
+      - name: Install dependencies
+        uses: ramsey/composer-install@v3
+        with:
+          dependency-version: latest
+          working-directory: .
+
+      - name: Run suite on SQLite
+        run: vendor/bin/phpunit --colors=always
+
+  # ---------------------------------------------------------------------------
+  # Server-backed databases via service containers. Full cross-product DBs for
+  # the primary pairing; MySQL 8.4 + PostgreSQL 16 for the reduced pairings.
+  # A single `database` service is used; its image/health come from the matrix.
+  # ---------------------------------------------------------------------------
+  databases:
+    name: ${{ matrix.db_label }} · Laravel ${{ matrix.laravel }} · PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Full cross-product: Laravel 13 x PHP 8.3 x {MySQL, MariaDB, PostgreSQL}
+          - { laravel: '13', php: '8.3', testbench: '11', connection: 'mysql',    db_label: 'MySQL 8.0',      image: 'mysql:8.0',        port: 3306, health: 'mysqladmin ping -h 127.0.0.1 -u root -proot_placeholder --silent' }
+          - { laravel: '13', php: '8.3', testbench: '11', connection: 'mysql',    db_label: 'MySQL 8.4',      image: 'mysql:8.4',        port: 3306, health: 'mysqladmin ping -h 127.0.0.1 -u root -proot_placeholder --silent' }
+          - { laravel: '13', php: '8.3', testbench: '11', connection: 'mysql',    db_label: 'MariaDB 11.4',   image: 'mariadb:11.4',     port: 3306, health: 'mariadb-admin ping -h 127.0.0.1 -u root -proot_placeholder --silent' }
+          - { laravel: '13', php: '8.3', testbench: '11', connection: 'pgsql',    db_label: 'PostgreSQL 13',  image: 'postgres:13',      port: 5432, health: 'pg_isready -U audit -d audit_test -h 127.0.0.1' }
+          - { laravel: '13', php: '8.3', testbench: '11', connection: 'pgsql',    db_label: 'PostgreSQL 16',  image: 'postgres:16',      port: 5432, health: 'pg_isready -U audit -d audit_test -h 127.0.0.1' }
+          # Reduced coverage: other pairings x {MySQL 8.4, PostgreSQL 16}
+          - { laravel: '13', php: '8.4', testbench: '11', connection: 'mysql',    db_label: 'MySQL 8.4',      image: 'mysql:8.4',        port: 3306, health: 'mysqladmin ping -h 127.0.0.1 -u root -proot_placeholder --silent' }
+          - { laravel: '13', php: '8.4', testbench: '11', connection: 'pgsql',    db_label: 'PostgreSQL 16',  image: 'postgres:16',      port: 5432, health: 'pg_isready -U audit -d audit_test -h 127.0.0.1' }
+          - { laravel: '13', php: '8.5', testbench: '11', connection: 'mysql',    db_label: 'MySQL 8.4',      image: 'mysql:8.4',        port: 3306, health: 'mysqladmin ping -h 127.0.0.1 -u root -proot_placeholder --silent' }
+          - { laravel: '13', php: '8.5', testbench: '11', connection: 'pgsql',    db_label: 'PostgreSQL 16',  image: 'postgres:16',      port: 5432, health: 'pg_isready -U audit -d audit_test -h 127.0.0.1' }
+          - { laravel: '12', php: '8.3', testbench: '10', connection: 'mysql',    db_label: 'MySQL 8.4',      image: 'mysql:8.4',        port: 3306, health: 'mysqladmin ping -h 127.0.0.1 -u root -proot_placeholder --silent' }
+          - { laravel: '12', php: '8.3', testbench: '10', connection: 'pgsql',    db_label: 'PostgreSQL 16',  image: 'postgres:16',      port: 5432, health: 'pg_isready -U audit -d audit_test -h 127.0.0.1' }
+    services:
+      database:
+        image: ${{ matrix.image }}
+        ports:
+          - ${{ matrix.port }}:${{ matrix.port }}
+        env:
+          # MySQL/MariaDB family (ignored by postgres image):
+          MYSQL_ROOT_PASSWORD: 'root_placeholder'
+          MYSQL_DATABASE: 'audit_test'
+          MYSQL_USER: 'audit'
+          MYSQL_PASSWORD: 'audit_placeholder'
+          # PostgreSQL family (ignored by mysql/mariadb image):
+          POSTGRES_DB: 'audit_test'
+          POSTGRES_USER: 'audit'
+          POSTGRES_PASSWORD: 'audit_placeholder'
+        options: >-
+          --health-cmd="${{ matrix.health }}"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          # Both client libs installed; harness uses the matrix driver only.
+          extensions: mbstring, json, pdo, sqlite3, pdo_sqlite, pdo_mysql, pdo_pgsql
+          coverage: none
+
+      - name: Pin Laravel ${{ matrix.laravel }} + Testbench ${{ matrix.testbench }}
+        run: |
+          composer require --no-update --dev \
+            "laravel/framework:^${{ matrix.laravel }}.0" \
+            "orchestra/testbench:^${{ matrix.testbench }}.0"
+
+      - name: Install dependencies
+        uses: ramsey/composer-install@v3
+        with:
+          dependency-version: latest
+          working-directory: .
+
+      - name: Run suite on ${{ matrix.db_label }}
+        env:
+          DB_CONNECTION: ${{ matrix.connection }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ matrix.port }}
+          DB_DATABASE: audit_test
+          DB_USERNAME: audit
+          DB_PASSWORD: audit_placeholder
+        run: vendor/bin/phpunit --colors=always
+
+  # ---------------------------------------------------------------------------
+  # Dependency-resolution corners: lowest + latest on the two
+  # diagonal pairs to catch constraint drift in composer.json.
+  # ---------------------------------------------------------------------------
+  dependencies:
+    name: ${{ matrix.mode }} deps · Laravel ${{ matrix.laravel }} · PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { laravel: '12', php: '8.3', testbench: '10', mode: 'lowest' }
+          - { laravel: '13', php: '8.5', testbench: '11', mode: 'lowest' }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, json, pdo, sqlite3, pdo_sqlite
+          coverage: none
+
+      - name: Pin Laravel ${{ matrix.laravel }} + Testbench ${{ matrix.testbench }}
+        run: |
+          composer require --no-update --dev \
+            "laravel/framework:^${{ matrix.laravel }}.0" \
+            "orchestra/testbench:^${{ matrix.testbench }}.0"
+
+      - name: Install dependencies (${{ matrix.mode }})
+        uses: ramsey/composer-install@v3
+        with:
+          dependency-version: ${{ matrix.mode }}
+          working-directory: .
+
+      - name: Run suite (SQLite)
+        run: vendor/bin/phpunit --colors=always
+
+  # ---------------------------------------------------------------------------
+  # Blade render on the primary pairing L13 x PHP 8.4 x SQLite.
+  # Dashboard views did not exist when this job was written, so the Ui
+  # test directory is empty and the run is allowed to be empty —
+  # later UI work fills tests/Ui and this job turns meaningful with no edits.
+  # ---------------------------------------------------------------------------
+  frontend:
+    name: Blade render · Laravel 13 · PHP 8.4 · SQLite
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, json, pdo, sqlite3, pdo_sqlite
+          coverage: none
+
+      - name: Install dependencies
+        uses: ramsey/composer-install@v3
+        with:
+          dependency-version: latest
+          working-directory: .
+
+      - name: Run Ui suite (empty until the dashboard work lands)
+        run: |
+          # tests/Ui is intentionally empty pre-dashboard; PHPUnit 12 exits
+          # non-zero on an empty suite, so skip rather than mask real failures.
+          if find tests/Ui -name '*Test.php' | grep -q .; then
+            vendor/bin/phpunit --testsuite Ui --colors=always
+          else
+            echo "No Ui tests yet — they land with the dashboard work (skipped, not failed)."
+          fi
+
+  # ---------------------------------------------------------------------------
+  # PHP 8.6 — non-blocking evidence gatherer under the compatibility decision. Becomes
+  # a required job (moves into the matrix above) once Laravel 13 lists it as
+  # supported; allow_failure keeps it from gating the merged status meanwhile.
+  # ---------------------------------------------------------------------------
+  php-next:
+    name: PHP 8.6 (non-blocking evidence)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP 8.6
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.6'
+          extensions: mbstring, json, pdo, sqlite3, pdo_sqlite
+          coverage: none
+
+      - name: Install dependencies
+        uses: ramsey/composer-install@v3
+        with:
+          dependency-version: latest
+          working-directory: .
+
+      - name: Run suite (SQLite)
+        run: vendor/bin/phpunit --colors=always
+      - name: Run suite (SQLite)
+        run: vendor/bin/phpunit --colors=always   # <- line 273, end of php-next
+
+  ci-success:                                      # <- 2 spaces, sibling of php-next
+    name: CI gate
+    runs-on: ubuntu-latest
+    needs: [sqlite, databases, dependencies, frontend]   # php-next is non-blocking, excluded
+    if: always()
+    steps:
+      - name: All required jobs must succeed
+        run: |
+          echo '${{ toJSON(needs) }}'
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then exit 1; fi
+          if [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ]; then exit 1; fi

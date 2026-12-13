@@ -1,0 +1,993 @@
+# =============================================================================
+# hashox/laravel-audit-trail — JSON API contract (v1.2)
+# =============================================================================
+# Authority: docs/adr/0005-api-and-tenant-contract.md (ADR-0005). This file is
+# the normative request/response schema companion; where prose and schema
+# disagree, the ADR decision sections govern and this file must be corrected.
+#
+# Status: CONTRACT ONLY — no endpoint here is routable until api.enabled is
+# turned on by the v1.2 implementation ticket (default false, SEC-1).
+#
+# Parity sources (frozen, do not re-derive here):
+#   - query vocabulary  : src/Http/Requests/AuditListRequest.php + AuditLogQuery::schema()  (AT-013)
+#   - authorization     : src/Support/AuditGate.php + config permissions.*                  (AT-014)
+#   - export artifact   : src/Actions/ExportAuditLogs.php + docs/export.md                  (AT-025)
+#   - resource fields   : Audit presentation methods (rawJson/display*, PC-001 §3)          (AT-010/AT-022)
+#   - tenant scoping    : ADR-0005 §2 (tenant.enabled / tenant.include_null)
+# =============================================================================
+openapi: 3.0.3
+
+info:
+  title: Audit Trail API
+  version: 1.2.0
+  description: |
+    Optional read-only JSON API of the `hashox/laravel-audit-trail` package
+    (§12.9, §18.8). Five operations mirror the web dashboard one-for-one:
+    list, detail, model history, user activity and filtered export. There is
+    deliberately **no diff operation** (the detail payload carries sanitized
+    `old_values` / `new_values` / `changed_fields`), **no write operation**
+    (restore/delete stay web-only, ADR-0005 §1.1) and **no tenant filter
+    parameter** (tenant scope is server-resolved, ADR-0005 §2.3).
+
+    Activation: `audit-trail.api.enabled = true` (default **false**). All paths
+    are relative to `audit-trail.api.prefix` (default `api/audit-trail`) and
+    sit behind `audit-trail.api.middleware` (default `["auth", "api"]`). The
+    dashboard guest-access relaxation never applies to this API (ADR-0005
+    §1.2): every caller is an authenticated principal.
+
+    Privacy: value fields are serialized through the package presentation
+    seam — SEC-2 excluded names are absent, FR-30 hidden names are removed,
+    FR-31 masked names arrive pre-masked (fixed-width generic / email / phone
+    / card shapes). There is no reveal parameter. `checksum` is never exposed
+    (unwritten seam). Timestamps on API reads are ISO-8601 UTC; the export
+    artifact keeps its frozen canonical `Y-m-d H:i:s` shape.
+
+    Versioning: no URL version segment in v1.2; compatibility is governed by
+    ADR-0002 §6 (additive fields/endpoints = minor, shape changes = major via
+    a second prefix).
+  license:
+    name: MIT
+
+servers:
+  - url: /{prefix}
+    description: |
+      The host application root plus `audit-trail.api.prefix`. The default
+      variable value shows the shipped default; a host-mounted or renamed
+      prefix changes only this variable.
+    variables:
+      prefix:
+        default: api/audit-trail
+        description: Configurable API prefix (§12.9 `api.prefix`).
+
+security:
+  - bearerAuth: []
+  - oauth2: []
+
+tags:
+  - name: logs
+    description: Audit log list and detail reads (web parity `audit-trail.index` / `audit-trail.show`).
+  - name: history
+    description: Record-scoped and actor-scoped reads (web parity `audit-trail.model-history` / `audit-trail.user-activity`).
+  - name: export
+    description: Filtered CSV/JSON export artifact (web parity `audit-trail.export`, AT-025 contract).
+
+paths:
+
+  # ---------------------------------------------------------------------------
+  # 1. List — audit-trail.api.index — ability permissions.view
+  # ---------------------------------------------------------------------------
+  /logs:
+    get:
+      tags: [logs]
+      operationId: listAuditLogs
+      summary: List audit logs
+      description: |
+        Paginated list over the full audit log, scoped to the caller's tenant
+        when `tenant.enabled` (ADR-0005 §2.3 — null-tenant rows are excluded
+        unless `tenant.include_null`). Filter/sort/pagination vocabulary is
+        the AT-013 `AuditListRequest` set verbatim; validation failures return
+        422 with field-keyed errors. Permission: `permissions.view` through
+        the shared AuditGate seam ("gate only when defined").
+        Route name: `audit-trail.api.index`.
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/DateFrom'
+        - $ref: '#/components/parameters/DateTo'
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/Model'
+        - $ref: '#/components/parameters/Events'
+        - $ref: '#/components/parameters/Ip'
+        - $ref: '#/components/parameters/Url'
+        - $ref: '#/components/parameters/Field'
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/Guard'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Paginated audit resource collection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditCollectionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  # ---------------------------------------------------------------------------
+  # 2. Detail — audit-trail.api.show — ability permissions.view_detail
+  # ---------------------------------------------------------------------------
+  /logs/{id}:
+    get:
+      tags: [logs]
+      operationId: showAuditLog
+      summary: Audit log detail
+      description: |
+        One audit entry by numeric id, with sanitized `old_values`,
+        `new_values` and `changed_fields` (a custom dashboard renders its own
+        diff from these — no separate diff operation, ADR-0005 §1.1). A record
+        outside the caller's tenant scope is a generic 404 (existence is never
+        disclosed, ADR-0005 §1.5/§2.3). Permission: `permissions.view_detail`.
+      parameters:
+        - $ref: '#/components/parameters/AuditId'
+      responses:
+        '200':
+          description: Single audit resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  # ---------------------------------------------------------------------------
+  # 3. Model history — audit-trail.api.model-history — ability permissions.view
+  # ---------------------------------------------------------------------------
+  /model/{type}/{id}:
+    get:
+      tags: [history]
+      operationId: listModelHistory
+      summary: History of one audited record
+      description: |
+        All audit entries for one `auditable_type` + `auditable_id` pair (web
+        parity `audit-trail.model-history`, AT-027). `{type}` resolves only to
+        an audited Eloquent class (config `models` map, `Auditable` trait or
+        attached observer); any other value is a generic 404 that never echoes
+        the supplied name. `{id}` is unconstrained (a primary key may be a
+        UUID). Accepts the list filters/sort/pagination **minus** `model`
+        (identity is in the path); tenant scoping composes with the record
+        scope, so cross-tenant record ids return an empty page or 404, never
+        another tenant's rows. Permission: `permissions.view`.
+      parameters:
+        - $ref: '#/components/parameters/AuditableType'
+        - $ref: '#/components/parameters/RecordId'
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/DateFrom'
+        - $ref: '#/components/parameters/DateTo'
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/Events'
+        - $ref: '#/components/parameters/Ip'
+        - $ref: '#/components/parameters/Url'
+        - $ref: '#/components/parameters/Field'
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/Guard'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Paginated audit resource collection for one record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditCollectionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  # ---------------------------------------------------------------------------
+  # 4. User activity — audit-trail.api.user-activity — ability permissions.view
+  # ---------------------------------------------------------------------------
+  /user/{type}/{id}:
+    get:
+      tags: [history]
+      operationId: listUserActivity
+      summary: Activity of one actor identity
+      description: |
+        All audit entries for one actor identity — the `user_type` + `user_id`
+        pair (web parity `audit-trail.user-activity`, AT-028; a bare id would
+        merge equal ids of different user models). `{type}` resolves through
+        `class_exists()`/the morph map to any Eloquent model (an actor class
+        need not be an audited subject); anything else is a generic 404.
+        `{id}` is digit-constrained (1–20 digits, §13.1 unsigned big-int), so
+        `guest`/`system` label words can never resolve as an identity. The
+        optional `guard` filter narrows one identity to a single authentication
+        guard (FR-17). Accepts the list filters/sort/pagination **minus**
+        `user_id` (identity is in the path). Permission: `permissions.view`.
+      parameters:
+        - $ref: '#/components/parameters/UserType'
+        - $ref: '#/components/parameters/ActorId'
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/DateFrom'
+        - $ref: '#/components/parameters/DateTo'
+        - $ref: '#/components/parameters/Model'
+        - $ref: '#/components/parameters/Events'
+        - $ref: '#/components/parameters/Ip'
+        - $ref: '#/components/parameters/Url'
+        - $ref: '#/components/parameters/Field'
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/Guard'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Paginated audit resource collection for one actor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditCollectionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  # ---------------------------------------------------------------------------
+  # 5. Export — audit-trail.api.export — ability permissions.export
+  #    (falls back to permissions.view when export.permission_required=false)
+  # ---------------------------------------------------------------------------
+  /export:
+    get:
+      tags: [export]
+      operationId: exportAuditLogs
+      summary: Filtered CSV/JSON export
+      description: |
+        The AT-025 export artifact over the same predicate as `/logs`
+        (`format` plus every list filter/sort parameter). Registered only
+        while `export.enabled`; `format` must be within `export.formats`
+        (default `csv`, `json`) — a supported-but-disabled or unknown format
+        is a 422. Rows are capped by `export.max_rows` clamped to the frozen
+        hard ceiling (50 000); truncation is announced via the
+        `X-Audit-Export-Truncated` header and, in the body, `meta.truncated`
+        (JSON) or a trailing `# truncated: true` comment line (CSV). Every row
+        passes the same privacy floor as the API resource (`Audit::rawJson()`);
+        `tenant_id` joins the export columns with v1.2 (ADR-0005 §2.6).
+        Tenant scoping applies like every read. Permission:
+        `permissions.export`, falling back to `permissions.view` when
+        `export.permission_required = false` (docs/export.md §3).
+      parameters:
+        - $ref: '#/components/parameters/ExportFormat'
+        - $ref: '#/components/parameters/ExportRows'
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/DateFrom'
+        - $ref: '#/components/parameters/DateTo'
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/Model'
+        - $ref: '#/components/parameters/Events'
+        - $ref: '#/components/parameters/Ip'
+        - $ref: '#/components/parameters/Url'
+        - $ref: '#/components/parameters/Field'
+        - $ref: '#/components/parameters/Source'
+        - $ref: '#/components/parameters/Guard'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: |
+            Streamed download. Deterministic filename
+            `audit-trail-{Ymd-His}.{format}` (never client-chosen);
+            `Cache-Control: no-store, private`.
+          headers:
+            X-Audit-Export-Format:
+              description: Resolved format (`csv` or `json`).
+              schema:
+                type: string
+                enum: [csv, json]
+            X-Audit-Export-Rows:
+              description: Number of data rows emitted (after the cap).
+              schema:
+                type: integer
+            X-Audit-Export-Truncated:
+              description: String `"true"` when the filtered total exceeded the effective row limit.
+              schema:
+                type: string
+                enum: ['true', 'false']
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+              example: |
+                id,entry_uuid,event,auditable_type,auditable_id,user_id,user_type,user_name,user_email,guard,source,method,url,ip_address,user_agent,request_id,changed_fields,old_values,new_values,metadata,tenant_id,created_at
+                45,9f2c…,updated,App\Models\Product,45,7,App\Models\User,Admin,***@example.com,web,http,PUT,/admin/products/45,203.0.113.9,Mozilla/5.0,…,"[""price""]","{""price"":999}","{""price"":1099}",,acme,2026-11-21 10:30:00
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJsonDocument'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+components:
+
+  # ---------------------------------------------------------------------------
+  # Security schemes — host-owned; api.middleware default ['auth','api']
+  # ---------------------------------------------------------------------------
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        Default documentation stance for the `auth` middleware: the host
+        application owns the actual mechanism (Sanctum/Passport tokens,
+        session on a first-party SPA, custom guard). The package never issues
+        or validates credentials itself and never logs them (safeguard).
+    oauth2:
+      type: oauth2
+      description: Alternative when the host guard is OAuth-backed.
+      flows:
+        clientCredentials:
+          tokenUrl: /oauth/token
+          scopes: {}
+
+  # ---------------------------------------------------------------------------
+  # Parameters — the closed AT-013 vocabulary (no tenant parameter exists)
+  # ---------------------------------------------------------------------------
+  parameters:
+
+    Search:
+      name: search
+      in: query
+      required: false
+      description: |
+        UI-2 free-text term matched (LIKE, metacharacters escaped) across user
+        name, user email, auditable type, auditable id, IP, URL, event and —
+        as exact JSON element match — `changed_fields`.
+      schema:
+        type: string
+        maxLength: 255
+
+    DateFrom:
+      name: date_from
+      in: query
+      required: false
+      description: Inclusive lower bound on `created_at`, app timezone, start of day. Strict calendar validation (2026-02-30 is a 422, never a rollover).
+      schema:
+        type: string
+        format: date
+        pattern: '^\d{4}-\d{2}-\d{2}$'
+        example: '2026-11-01'
+
+    DateTo:
+      name: date_to
+      in: query
+      required: false
+      description: Inclusive upper bound on `created_at`, end of day. Must be on or after `date_from` (422 otherwise).
+      schema:
+        type: string
+        format: date
+        pattern: '^\d{4}-\d{2}-\d{2}$'
+        example: '2026-11-30'
+
+    UserId:
+      name: user_id
+      in: query
+      required: false
+      description: Exact actor id filter (§13.1 `user_id`, unsigned big-int). Guest/system rows (null `user_id`) never match.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 18446744073709551615
+
+    Model:
+      name: model
+      in: query
+      required: false
+      description: Exact `auditable_type` value (FQCN or morph alias as stored), class-name shape only.
+      schema:
+        type: string
+        pattern: '^(([A-Za-z0-9_]+\\)*[A-Za-z0-9_]+|[A-Za-z0-9_]+)$'
+        example: 'App\Models\Product'
+
+    Events:
+      name: events[]
+      in: query
+      required: false
+      description: One or more event names (`created`, `updated`, `deleted`, plus custom/`restored`/`force_deleted` names as stored). 1–10 entries.
+      style: form
+      explode: true
+      schema:
+        type: array
+        minItems: 1
+        maxItems: 10
+        items:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,49}$'
+
+    Ip:
+      name: ip
+      in: query
+      required: false
+      description: Substring (LIKE) match on `ip_address`, IPv4/IPv6.
+      schema:
+        type: string
+        maxLength: 45
+
+    Url:
+      name: url
+      in: query
+      required: false
+      description: Substring (LIKE) match on the stored request `url` (token-like query values are already redacted at capture time).
+      schema:
+        type: string
+        maxLength: 199
+
+    Field:
+      name: field
+      in: query
+      required: false
+      description: Exact element match inside the `changed_fields` JSON array.
+      schema:
+        type: string
+        pattern: '^[A-Za-z_][A-Za-z0-9_.]{0,63}$'
+
+    Source:
+      name: source
+      in: query
+      required: false
+      description: |
+        The closed source vocabulary the shared `AuditListRequest` /
+        `AuditLogQuery::SOURCE_ALIASES` accept (AT-013): `web`, `api` and
+        `http` all resolve to stored `http` rows (the storage column does not
+        distinguish an in-flight web request from an API one — `method`/`url`
+        do); `console`, `queue` and `system` resolve to themselves. The UI-3
+        select only *offers* web/console/queue/api, but the validation layer
+        the API reuses accepts all six, so `system` rows are filterable here.
+        Any other value is a 422.
+      schema:
+        type: string
+        enum: [web, console, queue, api, http, system]
+
+    Guard:
+      name: guard
+      in: query
+      required: false
+      description: Exact authentication-guard name (FR-17), e.g. `web`, `admin`, `sanctum`. Also the identity narrowing filter on `/user/{type}/{id}` (AT-028).
+      schema:
+        type: string
+        maxLength: 255
+
+    Sort:
+      name: sort
+      in: query
+      required: false
+      description: UI-4 allowlist; every sort carries the deterministic `id` tiebreaker. Unknown keys are 422, never a silent fallback.
+      schema:
+        type: string
+        enum: [newest, oldest, user, model, event]
+        default: newest
+
+    Page:
+      name: page
+      in: query
+      required: false
+      description: 1-based page number. Out-of-range pages clamp to the last page with content (empty-but-successful, never an error).
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    PerPage:
+      name: per_page
+      in: query
+      required: false
+      description: |
+        Page size. Default is `api.pagination_limit` (50, §12.9). Hard ceiling
+        is `min(api.pagination_limit, 100)` — the frozen query-seam maximum
+        (ADR-0005 §1.6); a larger request is a 422.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+
+    ExportFormat:
+      name: format
+      in: query
+      required: false
+      description: Export artifact format, intersected with `export.formats`. A supported-but-disabled or unknown format is a 422; export while `export.enabled = false` is not routable.
+      schema:
+        type: string
+        enum: [csv, json]
+        default: csv
+
+    ExportRows:
+      name: rows
+      in: query
+      required: false
+      description: |
+        Optional caller budget that can only **lower** the effective row limit —
+        the ceiling is `min(export.max_rows, HARD_MAX_ROWS)` and a larger
+        request never raises it (ADR-0005 §1.7, AT-025 `resolveLimit`). Rows
+        beyond the effective limit are dropped and `truncated` is announced
+        via `X-Audit-Export-Truncated`.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50000
+
+    AuditId:
+      name: id
+      in: path
+      required: true
+      description: Numeric audit log id (`whereNumber`-constrained route parameter).
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+
+    AuditableType:
+      name: type
+      in: path
+      required: true
+      description: Audited model class (FQCN or morph alias). Resolved against the audited-model allow-list; unresolvable values are a generic 404 that never echoes the input (AT-027).
+      schema:
+        type: string
+
+    RecordId:
+      name: id
+      in: path
+      required: true
+      description: Audited record primary key as stored (`auditable_id` is a string column — UUID-safe). Unconstrained shape.
+      schema:
+        type: string
+
+    UserType:
+      name: type
+      in: path
+      required: true
+      description: Actor user model class (FQCN or morph alias), resolved via `class_exists()`/morph map to any Eloquent model — no audited-subject requirement (AT-028). Unresolvable values are a generic 404.
+      schema:
+        type: string
+
+    ActorId:
+      name: id
+      in: path
+      required: true
+      description: Actor user id, digit-constrained (§13.1 unsigned big-int `user_id`), so label words like `guest`/`system` can never resolve.
+      schema:
+        type: string
+        pattern: '^\d{1,20}$'
+
+  # ---------------------------------------------------------------------------
+  # Responses
+  # ---------------------------------------------------------------------------
+  responses:
+
+    Unauthenticated:
+      description: Missing or invalid credentials on the `auth` middleware (API routes never honor the dashboard guest seam).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Unauthenticated.
+
+    Forbidden:
+      description: |
+        The AuditGate denied the mapped ability, `permissions.enabled` allows
+        the action but a registered ability refused it, or the caller's tenant
+        scope could not be resolved while `tenant.enabled` (ADR-0005 §2.4 —
+        fail closed, never a partial view).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: This action is unauthorized.
+
+    NotFound:
+      description: |
+        Unknown numeric id, unresolvable `{type}` segment, or a record outside
+        the caller's tenant scope. The body is generic and never echoes the
+        supplied path value or discloses cross-tenant existence (ADR-0005
+        §1.5/§2.3).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Not Found.
+
+    ValidationFailed:
+      description: Filter/sort/pagination/format validation failure. Field keys and messages are the AT-013 `AuditListRequest` vocabulary verbatim.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorResponse'
+          example:
+            message: The given data was invalid.
+            errors:
+              date_to:
+                - The to date must be on or after the from date.
+              per_page:
+                - The page size may not exceed 100 records (PERF-1).
+
+    ServerError:
+      description: Unhandled failure. No stack detail or audit payload value leaks outside the host's own debug configuration.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            message: Server Error
+
+  # ---------------------------------------------------------------------------
+  # Schemas
+  # ---------------------------------------------------------------------------
+  schemas:
+
+    ErrorResponse:
+      type: object
+      description: Laravel-native error body (no custom envelope — ADR-0005 §1.5).
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    ValidationErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/ErrorResponse'
+        - type: object
+          properties:
+            errors:
+              type: object
+              description: Field-keyed messages; keys are query parameter names from the closed vocabulary.
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+
+    AuditResource:
+      type: object
+      description: |
+        One audit log entry, serialized through the package presentation seam
+        (PC-001 §3): excluded names absent, hidden names removed, masked names
+        pre-masked. `checksum` is never exposed. Field set is
+        `ExportAuditLogs::COLUMNS` plus `tenant_id` (ADR-0005 §1.4).
+      required: [id, event, auditable_type, auditable_id, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Primary key (the only v1.2 lookup key; `entry_uuid` is not addressable yet).
+        entry_uuid:
+          type: string
+          format: uuid
+          nullable: true
+          description: Capture-time idempotency key (AT-021). Null on rows written before it shipped.
+        event:
+          type: string
+          description: Event name as stored (`created`, `updated`, `deleted`, `restored`, `force_deleted`, or a custom name).
+          example: updated
+        auditable_type:
+          type: string
+          description: Subject model class (FQCN or morph alias as stored).
+          example: App\Models\Product
+        auditable_id:
+          type: string
+          description: Subject primary key as stored (string — UUID-safe).
+          example: '45'
+        user_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: Actor id; null for guest/system events (FR-16).
+        user_type:
+          type: string
+          nullable: true
+          description: Actor model class; null for guest/system events.
+        user_name:
+          type: string
+          nullable: true
+          description: Cached display name (masked per config when the name is a masked field).
+        user_email:
+          type: string
+          nullable: true
+          description: Cached email — arrives pre-masked when email masking is configured (AT-022 `a***@example.com` shape).
+        guard:
+          type: string
+          nullable: true
+          description: Authentication guard that held the actor (FR-17).
+        source:
+          type: string
+          nullable: true
+          description: Stored source value (`http`, `console`, `queue`, `system`) — storage vocabulary on the wire here, unlike the `source` *filter* (ADR-0005 §1.6 note).
+        method:
+          type: string
+          nullable: true
+          description: HTTP method of the originating request.
+        url:
+          type: string
+          nullable: true
+          description: Request URL with token-like query values redacted at capture time.
+        ip_address:
+          type: string
+          nullable: true
+          description: Client IPv4/IPv6 address.
+        user_agent:
+          type: string
+          nullable: true
+        request_id:
+          type: string
+          nullable: true
+          description: Host-provided trace/request id (never package-generated, FR-23).
+        changed_fields:
+          type: array
+          nullable: true
+          description: Changed field names, minus excluded/hidden names.
+          items:
+            type: string
+        old_values:
+          type: object
+          nullable: true
+          description: Sanitized previous values (hidden names removed, masked names masked).
+          additionalProperties: true
+        new_values:
+          type: object
+          nullable: true
+          description: Sanitized new values (same privacy pass as `old_values`).
+          additionalProperties: true
+        metadata:
+          type: object
+          nullable: true
+          description: |
+            Sanitized extra data, including the process overflow keys
+            (`actor_label`, `console_command`, `queue_job`, `system_user`) and
+            custom-event payloads.
+          additionalProperties: true
+        tenant_id:
+          type: string
+          nullable: true
+          description: Owning tenant as stored at capture time (ADR-0005 §2.2). Null for legacy/console/system rows without tenant context.
+        created_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC on API reads (ADR-0005 §1.4).
+          example: '2026-11-21T10:30:00Z'
+
+    PaginationMeta:
+      type: object
+      description: The `LengthAwarePaginator` facts the AT-013 seam produces.
+      required: [current_page, per_page, total, last_page]
+      properties:
+        current_page:
+          type: integer
+          minimum: 1
+        per_page:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        last_page:
+          type: integer
+          minimum: 1
+        from:
+          type: integer
+          nullable: true
+          description: 1-based index of the first row on this page; null on an empty page.
+        to:
+          type: integer
+          nullable: true
+          description: 1-based index of the last row on this page; null on an empty page.
+        tenant_id:
+          type: string
+          nullable: true
+          description: Present when `tenant.enabled` — the scope this read was executed under (ADR-0005 §1.3).
+
+    PaginationLinks:
+      type: object
+      properties:
+        self:
+          type: string
+        first:
+          type: string
+        last:
+          type: string
+        prev:
+          type: string
+          nullable: true
+        next:
+          type: string
+          nullable: true
+
+    AuditCollectionResponse:
+      type: object
+      description: Uniform collection envelope (ADR-0005 §1.3).
+      required: [data, meta, links]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditResource'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+        links:
+          $ref: '#/components/schemas/PaginationLinks'
+
+    AuditDetailResponse:
+      type: object
+      description: Uniform single-resource envelope. `data` is never null — a miss is a 404 error document.
+      required: [data, links]
+      properties:
+        data:
+          $ref: '#/components/schemas/AuditResource'
+        links:
+          type: object
+          properties:
+            self:
+              type: string
+
+    ExportMeta:
+      type: object
+      description: Frozen AT-025 JSON export meta block (deliberately NOT the pagination envelope — ADR-0005 §1.3).
+      required: [generated_at, format, total_matching, exported, max_rows, truncated]
+      properties:
+        generated_at:
+          type: string
+          description: UTC generation timestamp, canonical `Y-m-d H:i:s` export shape.
+          example: '2026-11-30 09:15:00'
+        format:
+          type: string
+          enum: [json]
+        filters:
+          type: object
+          description: Echo of the validated filter set the export ran with.
+          additionalProperties: true
+        total_matching:
+          type: integer
+          format: int64
+          description: Rows matching the predicate before the cap.
+        exported:
+          type: integer
+          format: int64
+          description: Rows actually emitted (`min(total_matching, effective cap)`).
+        max_rows:
+          type: integer
+          description: Effective row limit (`export.max_rows` clamped to the frozen hard ceiling).
+        truncated:
+          type: boolean
+
+    ExportRow:
+      type: object
+      description: |
+        One export row: the frozen §13.1 column order plus `tenant_id`
+        (ADR-0005 §2.6), values already sanitized (`Audit::rawJson()`).
+        `checksum` is absent. Note the artifact-level serialization difference:
+        inside the JSON export document, structure-valued columns
+        (`changed_fields`, `old_values`, `new_values`, `metadata`) may appear
+        as JSON values, and `created_at` uses the canonical export shape
+        `Y-m-d H:i:s` — not the ISO-8601 API read shape.
+      properties:
+        id:
+          type: integer
+          format: int64
+        entry_uuid:
+          type: string
+          nullable: true
+        event:
+          type: string
+        auditable_type:
+          type: string
+        auditable_id:
+          type: string
+        user_id:
+          type: integer
+          format: int64
+          nullable: true
+        user_type:
+          type: string
+          nullable: true
+        user_name:
+          type: string
+          nullable: true
+        user_email:
+          type: string
+          nullable: true
+        guard:
+          type: string
+          nullable: true
+        source:
+          type: string
+          nullable: true
+        method:
+          type: string
+          nullable: true
+        url:
+          type: string
+          nullable: true
+        ip_address:
+          type: string
+          nullable: true
+        user_agent:
+          type: string
+          nullable: true
+        request_id:
+          type: string
+          nullable: true
+        changed_fields:
+          nullable: true
+          oneOf:
+            - type: array
+              items:
+                type: string
+            - type: string
+        old_values:
+          nullable: true
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: string
+        new_values:
+          nullable: true
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: string
+        metadata:
+          nullable: true
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: string
+        tenant_id:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          nullable: true
+          example: '2026-11-21 10:30:00'
+
+    ExportJsonDocument:
+      type: object
+      description: The frozen AT-025 JSON export document (`format=json`).
+      required: [meta, data]
+      properties:
+        meta:
+          $ref: '#/components/schemas/ExportMeta'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportRow'

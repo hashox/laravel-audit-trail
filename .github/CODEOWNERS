@@ -1,0 +1,8 @@
+# Owner reviews everything; sensitive paths listed explicitly.
+*                @hashox
+/src/            @hashox
+/config/         @hashox
+/database/       @hashox
+/routes/         @hashox
+/composer.json   @hashox
+/.github/        @hashox

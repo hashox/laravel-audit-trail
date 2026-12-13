@@ -1,0 +1,16 @@
+# Dependencies — never commit
+/vendor/
+
+# Library convention: the lock file is not committed for a package (Packagist ignores it).
+# Delete the next line if you want reproducible CI installs from a committed lock.
+/composer.lock
+
+# IDE / editor
+/.idea/
+/.vscode/
+
+# Tooling caches / OS cruft
+.phpunit.result.cache
+.php-cs-fixer.cache
+.DS_Store
+Thumbs.db

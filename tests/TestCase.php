@@ -80,6 +80,11 @@ abstract class TestCase extends TestbenchTestCase
 
         $port = getenv('DB_PORT') ?: null;
 
+        // MySQL/MariaDB want utf8mb4; PostgreSQL rejects it as client_encoding (the
+        // connector emits ";client_encoding='{charset}'" into the DSN), so only the
+        // MySQL family gets charset/collation -- pgsql keeps its UTF-8 default.
+        $isMysql = $connection === 'mysql';
+
         $app['config']->set("database.connections.{$connection}", array_filter([
             'driver' => $connection,
             'url' => null,
@@ -88,9 +93,9 @@ abstract class TestCase extends TestbenchTestCase
             'database' => $database,
             'username' => getenv('DB_USERNAME') ?: '',
             'password' => getenv('DB_PASSWORD') ?: '',
-            'charset' => 'utf8mb4',
+            'charset' => $isMysql ? 'utf8mb4' : null,
             'prefix' => '',
-            'collation' => 'utf8mb4_unicode_ci',
+            'collation' => $isMysql ? 'utf8mb4_unicode_ci' : null,
         ], static fn ($value): bool => $value !== null));
 
         $app['config']->set('database.default', $connection);

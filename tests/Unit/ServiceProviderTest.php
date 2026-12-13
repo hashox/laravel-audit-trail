@@ -126,7 +126,12 @@ final class ServiceProviderTest extends TestCase
      */
     public function test_clean_scaffold_registers_only_the_mvp_dashboard_routes(): void
     {
-        $names = array_keys($this->app['router']->getRoutes()->getRoutesByName());
+        // Scope to the package's own routes: Laravel registers extra named routes
+        // that vary by version (e.g. storage.local on Laravel 12), outside this guard.
+        $names = array_values(array_filter(
+            array_keys($this->app['router']->getRoutes()->getRoutesByName()),
+            static fn (string $name): bool => str_starts_with($name, 'audit-trail.'),
+        ));
         sort($names);
 
         self::assertSame(

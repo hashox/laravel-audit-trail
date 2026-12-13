@@ -154,9 +154,12 @@ final class ConfigPublishingTest extends TestCase
         // cannot add routes after boot — registration is boot-time only, so
         // stale config never silently grows the route table.
         $routeNames = array_keys($this->app['router']->getRoutes()->getRoutesByName());
+        // Only the package's own (audit-trail.*) routes are in scope: framework
+        // routes (e.g. storage.local on Laravel 12) vary by version and must not be
+        // counted as a package-registered "future" route.
         $unexpected = array_values(array_filter(
             $routeNames,
-            static fn (string $name): bool => ! in_array($name, ['audit-trail.asset', 'audit-trail.index', 'audit-trail.show', 'audit-trail.diff', 'audit-trail.export', 'audit-trail.filters', 'audit-trail.model-history', 'audit-trail.user-activity'], true),
+            static fn (string $name): bool => str_starts_with($name, 'audit-trail.') && ! in_array($name, ['audit-trail.asset', 'audit-trail.index', 'audit-trail.show', 'audit-trail.diff', 'audit-trail.export', 'audit-trail.filters', 'audit-trail.model-history', 'audit-trail.user-activity'], true),
         ));
 
         self::assertSame([], $unexpected, 'Only the MVP dashboard routes, the asset route, the shipped-on export route, the model-history route, the user-activity route and the session-state filter-apply POST route (owner decision 2026-12-12) may be registered; no api/retention route may appear.');

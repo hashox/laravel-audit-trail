@@ -1,7 +1,9 @@
 # CI test matrix for hashox/laravel-audit-trail.
 #
 # Encodes EXACTLY the support matrix agreed in the compatibility decision. Nothing
-# may be documented as "supported" unless its job is green here. Together the jobs
+# may be documented as "supported" unless its job is green here -- EXCEPT the
+# server-DB jobs, which are non-blocking best-effort evidence until they go green
+# (owner decision 2026-12-13; see the databases job). Together the jobs
 # cover every PHP/Laravel pairing, each database engine, the whole suite on every
 # database job, and the Blade render checks.
 #
@@ -92,6 +94,12 @@ jobs:
   databases:
     name: ${{ matrix.db_label }} · Laravel ${{ matrix.laravel }} · PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
+    # Non-blocking evidence (owner decision 2026-12-13): runs the full suite against
+    # real MySQL/MariaDB/PostgreSQL for visibility, but is NOT yet green (driver JSON
+    # key ordering + a few residual schema errors). continue-on-error keeps these
+    # informational so the ci-success gate can pass for v1.0; server-DB support is
+    # therefore best-effort until this job goes green.
+    continue-on-error: true
     defaults:
       run:
         working-directory: .

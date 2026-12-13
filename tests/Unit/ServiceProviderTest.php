@@ -111,8 +111,10 @@ final class ServiceProviderTest extends TestCase
      * v1.0 MVP dashboard routes (list/detail/diff) plus the single
      * package-static CSS delivery route register by default, together with the
      * v1.1 export route that `export.enabled` turns on by default, the
-     * v1.1 model-history route and the v1.1 user-activity route
-     * which register unconditionally like index/show/diff. The
+     * v1.1 model-history route, the v1.1 user-activity route and the
+     * filter-apply route (`audit-trail.filters`, owner decision 2026-12-12:
+     * filter forms POST + session PRG so parameters stay out of the URL),
+     * which register unconditionally like index/show/diff as `view`-gated reads. The
      * guard stays "only the claimed routes exist" — no not-yet-landed surface
      * (api, and restore while `restore.enabled` is off) may be routable.
      * Full route/config/permission behavior is evidenced in
@@ -128,9 +130,9 @@ final class ServiceProviderTest extends TestCase
         sort($names);
 
         self::assertSame(
-            ['audit-trail.asset', 'audit-trail.diff', 'audit-trail.export', 'audit-trail.index', 'audit-trail.model-history', 'audit-trail.show', 'audit-trail.user-activity'],
+            ['audit-trail.asset', 'audit-trail.diff', 'audit-trail.export', 'audit-trail.filters', 'audit-trail.index', 'audit-trail.model-history', 'audit-trail.show', 'audit-trail.user-activity'],
             $names,
-            'Only the MVP dashboard routes, the asset route, the export route, the model-history route and the user-activity route may register by default.',
+            'Only the MVP dashboard routes, the asset route, the export route, the filter-apply route, the model-history route and the user-activity route may register by default.',
         );
     }
 

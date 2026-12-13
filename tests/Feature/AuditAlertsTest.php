@@ -78,6 +78,17 @@ final class AuditAlertsTest extends TestCase
         self::$baseMigration ??= (require __DIR__ . '/../../database/migrations/0001_01_01_000000_create_audit_logs_table.php');
         self::$baseMigration->up();
 
+        // Idempotency guard: this is raw DDL outside the migrator, so Testbench
+        // does not roll it back on teardown. On the CI `databases` matrix (real
+        // MySQL/PostgreSQL) the table therefore survives into the next test method
+        // and a second create would throw "already exists"; in-memory SQLite gets a
+        // fresh DB per test so it never showed. Same hasTable guard the publishable
+        // audit_logs migration uses -- and deliberately NOT dropIfExists, which would
+        // reset the incrementing keys audit_logs rows are matched on.
+        if (Schema::hasTable('alert_posts')) {
+            return;
+        }
+
         Schema::create('alert_posts', function (\Illuminate\Database\Schema\Blueprint $table): void {
             $table->id();
             $table->string('title');

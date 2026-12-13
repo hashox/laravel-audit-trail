@@ -68,9 +68,8 @@ jobs:
 
       - name: Pin Laravel ${{ matrix.laravel }} + Testbench ${{ matrix.testbench }}
         run: |
-          composer require --no-update --dev \
-            "laravel/framework:^${{ matrix.laravel }}.0" \
-            "orchestra/testbench:^${{ matrix.testbench }}.0"
+          composer require --no-update "laravel/framework:^${{ matrix.laravel }}.0"
+          composer require --no-update --dev "orchestra/testbench:^${{ matrix.testbench }}.0"
 
       - name: Install dependencies
         uses: ramsey/composer-install@v3
@@ -142,9 +141,8 @@ jobs:
 
       - name: Pin Laravel ${{ matrix.laravel }} + Testbench ${{ matrix.testbench }}
         run: |
-          composer require --no-update --dev \
-            "laravel/framework:^${{ matrix.laravel }}.0" \
-            "orchestra/testbench:^${{ matrix.testbench }}.0"
+          composer require --no-update "laravel/framework:^${{ matrix.laravel }}.0"
+          composer require --no-update --dev "orchestra/testbench:^${{ matrix.testbench }}.0"
 
       - name: Install dependencies
         uses: ramsey/composer-install@v3
@@ -190,9 +188,8 @@ jobs:
 
       - name: Pin Laravel ${{ matrix.laravel }} + Testbench ${{ matrix.testbench }}
         run: |
-          composer require --no-update --dev \
-            "laravel/framework:^${{ matrix.laravel }}.0" \
-            "orchestra/testbench:^${{ matrix.testbench }}.0"
+          composer require --no-update "laravel/framework:^${{ matrix.laravel }}.0"
+          composer require --no-update --dev "orchestra/testbench:^${{ matrix.testbench }}.0"
 
       - name: Install dependencies (${{ matrix.mode }})
         uses: ramsey/composer-install@v3

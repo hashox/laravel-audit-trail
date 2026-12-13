@@ -8,6 +8,7 @@ use Hashox\AuditTrail\AuditTrailServiceProvider;
 use Hashox\AuditTrail\Tests\Fixtures\Models\Article;
 use Hashox\AuditTrail\Tests\Fixtures\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Orchestra\Testbench\TestCase as TestbenchTestCase;
 
 /**
@@ -110,6 +111,19 @@ abstract class TestCase extends TestbenchTestCase
      */
     protected function defineDatabaseMigrations(): void
     {
+        // A persistent CI server DB (the `databases` matrix) is shared across every
+        // test, unlike the in-memory :memory: SQLite which Testbench recreates per
+        // test. Tables built outside the migrator -- audit_logs via ->up() and the
+        // raw Schema::create fixtures -- are not rolled back, so on a server they
+        // would collide ("already exists") or leak rows into the next test. Drop
+        // every table first so each test starts from a clean schema, exactly like
+        // the SQLite default. The sqlite branch uses a fresh in-memory DB and is
+        // left untouched (this whole block is skipped there).
+        $connection = (string) (getenv('DB_CONNECTION') ?: 'sqlite');
+        if ($connection !== 'sqlite') {
+            Schema::connection($connection)->dropAllTables();
+        }
+
         $this->loadLaravelMigrations();
 
         $this->loadMigrationsFrom(__DIR__ . '/Fixtures/database/migrations');

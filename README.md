@@ -102,6 +102,49 @@ If you'd rather own the schema (extra indexes, different column types, a tenant 
 php artisan audit-trail:publish --tag=migrations
 ```
 
+### 3.5 Before you open the dashboard: the login route
+
+The dashboard URL is **`/audit-trail`** (the prefix comes from `dashboard.path`, default `'audit-trail'`), and by default its routes run under the **`auth` middleware** — so you must be logged in to see them.
+
+⚠️ **If your project has no authentication set up yet**, visiting `/audit-trail` while logged out makes Laravel try to *redirect you to a `login` route* — and when that route doesn't exist you get:
+
+```
+Symfony\Component\Routing\Exception\RouteNotFoundException
+Route [login] not defined.
+```
+
+This is **not** a package bug — it just means your app has no place to redirect unauthenticated users to. Pick one:
+
+**Option A — Add authentication (recommended for real apps).** Install any auth scaffold that defines a `login` route, then log in and visit `/audit-trail`:
+
+```bash
+composer require laravel/breeze --dev
+php artisan breeze:install          # or jetstream, fortify, your own login route…
+php artisan migrate
+```
+
+**Option B — Let guests open the dashboard (local/testing only).** In `config/audit-trail.php` (publish it first with `php artisan audit-trail:publish --tag=config`), set **all three** keys, then clear caches. The `guest_ip_allowlist` is **required** — an empty allowlist denies every guest with a `403 This source is not allowed.`:
+
+```php
+// config/audit-trail.php
+'dashboard' => [
+    'requires_login' => false,               // drop the login wall
+    'allow_guest'     => true,               // required together with the above
+    'guest_ip_allowlist' => ['127.0.0.1', '::1'],  // the IPs allowed in; localhost uses BOTH forms
+],
+```
+
+```bash
+php artisan config:clear
+php artisan route:clear
+```
+
+> If you still see `403 This source is not allowed.`, the IP Laravel resolves for you (`$request->ip()`) isn't in the list — add the exact address you're connecting from (behind a proxy this depends on your `TrustProxies` config).
+
+> Guest access is read-only by default (`dashboard.read_only_for_guest = true`) and, for anything beyond local testing, should also be gated with `dashboard.guest_access_token`. Never expose the dashboard to the whole internet.
+
+**Where to edit these settings:** every dashboard/routing option lives in `config/audit-trail.php` under the `dashboard.*` block — `path` (the URL), `middleware` (the `web, auth` stack), `requires_login`, `allow_guest`, and more. See [Configuration → Dashboard & routing](#dashboard--routing-dashboard) below.
+
 ### 4. Choose the models to audit
 
 **Option A — the trait** (recommended):

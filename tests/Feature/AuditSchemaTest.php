@@ -135,10 +135,13 @@ final class AuditSchemaTest extends TestCase
 
         $fresh = Audit::query()->findOrFail($audit->id);
 
-        self::assertSame(['title' => 'First', 'nested' => ['a' => 1, 'b' => [2, 3]]], $fresh->old_values);
+        // Members/values must survive untouched; object member order is not part
+        // of the contract (MySQL stores JSON objects key-sorted), while the JSON
+        // array in changed_fields keeps its positional meaning.
+        self::assertSameJsonMembers(['title' => 'First', 'nested' => ['a' => 1, 'b' => [2, 3]]], $fresh->old_values);
         self::assertSame(['title' => 'Second'], $fresh->new_values);
         self::assertSame(['title'], $fresh->changed_fields);
-        self::assertSame(['locale' => 'en', 'flags' => ['x', 'y']], $fresh->metadata);
+        self::assertSameJsonMembers(['locale' => 'en', 'flags' => ['x', 'y']], $fresh->metadata);
     }
 
     public function test_auditable_id_supports_string_and_integer_keys(): void

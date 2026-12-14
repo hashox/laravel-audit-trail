@@ -440,7 +440,11 @@ final class QueuedAuditLoggingTest extends TestCase
             $insert('11111111-1111-4111-8111-111111111111', 'row-b');
             self::fail('The unique index must reject a duplicate idempotency key.');
         } catch (QueryException $failure) {
-            self::assertStringContainsString('UNIQUE constraint failed', $failure->getMessage());
+            // The index exists to reject the row; each driver words that
+            // rejection differently, so assert this driver's wording instead of
+            // SQLite's (MySQL/MariaDB: "Duplicate entry", PostgreSQL: "duplicate
+            // key value violates unique constraint").
+            self::assertStringContainsString($this->uniqueViolationNeedle(), $failure->getMessage());
         }
 
         // NULLs never collide: sync rows keep entry_uuid = NULL on every
@@ -450,6 +454,19 @@ final class QueuedAuditLoggingTest extends TestCase
         $insert(null, 'row-e');
 
         self::assertSame(4, Audit::query()->whereIn('auditable_id', ['row-a', 'row-c', 'row-d', 'row-e'])->count(), 'One keyed row plus two NULL-keyed sync-shape rows; the duplicate-key insert never landed.');
+    }
+
+    /**
+     * Driver-specific wording of "a unique index rejected this row"; the
+     * harness runs the same suite on SQLite, MySQL/MariaDB and PostgreSQL.
+     */
+    private function uniqueViolationNeedle(): string
+    {
+        return match (DB::connection()->getDriverName()) {
+            'mysql', 'mariadb' => 'Duplicate entry',
+            'pgsql' => 'duplicate key value violates unique constraint',
+            default => 'UNIQUE constraint failed',
+        };
     }
 
     public function test_the_runtime_migration_upgrades_a_legacy_table_guarded(): void

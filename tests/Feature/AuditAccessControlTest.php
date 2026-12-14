@@ -337,7 +337,15 @@ final class AuditAccessControlTest extends TestCase
         // tests/Feature/ModelHistoryTest, user activity in
         // tests/Feature/UserActivityTest and asset behavior in
         // tests/Feature/TailwindDashboardTest.
-        $names = array_keys($router->getRoutes()->getRoutesByName());
+        // Scope to the package's own routes: the framework registers extra named
+        // routes that vary by Laravel version (storage.local / storage.local.upload
+        // exist on Laravel 12, not on Laravel 13), and they must not decide whether
+        // this package-ownership guard passes. Same scoping as the other
+        // route-inventory guards in ServiceProviderTest/ConfigPublishingTest.
+        $names = array_values(array_filter(
+            array_keys($router->getRoutes()->getRoutesByName()),
+            static fn (string $name): bool => str_starts_with($name, 'audit-trail.'),
+        ));
         sort($names);
         // audit-trail.filters: the session-state filter-apply POST route
         // (owner decision 2026-12-12, "without get method").

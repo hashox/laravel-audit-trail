@@ -343,8 +343,10 @@ final class AuditCaptureTest extends TestCase
 
         $audit = $this->onlyAuditFor($post);
 
-        self::assertSame(['level' => 1, 'when' => '2026-01-01 00:00:00'], $audit->old_values['meta']);
-        self::assertSame(['level' => 2, 'flag' => true], $audit->new_values['meta']);
+        // Member order is not part of the JSON contract (MySQL re-sorts object
+        // keys on storage), so compare the members, not their order.
+        self::assertSameJsonMembers(['level' => 1, 'when' => '2026-01-01 00:00:00'], $audit->old_values['meta']);
+        self::assertSameJsonMembers(['level' => 2, 'flag' => true], $audit->new_values['meta']);
         self::assertEqualsCanonicalizing(['meta'], $audit->changed_fields);
     }
 

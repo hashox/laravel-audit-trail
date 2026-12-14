@@ -189,4 +189,41 @@ abstract class TestCase extends TestbenchTestCase
             'body' => "Body of article {$sequence}.",
         ], $attributes));
     }
+
+    /**
+     * Assert a decoded JSON object holds exactly these members, ignoring member
+     * order. MySQL stores a native JSON object with its keys re-sorted (shortest
+     * key first, then by bytes), so a map written into a json column can come
+     * back in another order than it went in; SQLite/PostgreSQL (and MariaDB, which
+     * keeps JSON as text) preserve insertion order. Key order is not part of the
+     * storage contract -- the ordered surfaces are the JSON *arrays*
+     * (`changed_fields`), which every driver preserves and which tests must keep
+     * comparing with plain assertSame.
+     *
+     * @param array<array-key, mixed> $expected
+     * @param array<array-key, mixed> $actual
+     */
+    protected static function assertSameJsonMembers(array $expected, array $actual, string $message = ''): void
+    {
+        self::assertSame(self::sortedJsonMembers($expected), self::sortedJsonMembers($actual), $message);
+    }
+
+    /**
+     * Recursive ksort for object members; integer-keyed lists keep their order.
+     *
+     * @param array<array-key, mixed> $value
+     * @return array<array-key, mixed>
+     */
+    private static function sortedJsonMembers(array $value): array
+    {
+        foreach ($value as $key => $item) {
+            if (is_array($item)) {
+                $value[$key] = self::sortedJsonMembers($item);
+            }
+        }
+
+        ksort($value);
+
+        return $value;
+    }
 }

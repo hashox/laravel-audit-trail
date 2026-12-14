@@ -129,7 +129,9 @@ final class SelectedFieldRestoreTest extends TestCase
         $event = $this->restoreEntries()->first();
         self::assertNotNull($event);
         self::assertSame(['title', 'body'], $event->changed_fields);
-        self::assertSame(['title' => 'Alpha', 'body' => 'Original body.'], $event->new_values);
+        // The ordered surface is changed_fields (a JSON array); the restored-value
+        // map is compared by members because MySQL stores JSON objects key-sorted.
+        self::assertSameJsonMembers(['title' => 'Alpha', 'body' => 'Original body.'], $event->new_values);
         self::assertArrayNotHasKey('status', (array) $event->new_values);
     }
 

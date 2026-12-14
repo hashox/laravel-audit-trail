@@ -347,16 +347,38 @@ final class BuildAuditAnalytics
     {
         $query = $this->widget($base, $tenants);
         $self = $this;
+        // Driver-derived constant, never request data: the ESCAPE clause is SQL
+        // text (a binding cannot carry syntax), so it has to be settled here.
+        $escape = $self->likeEscapeLiteral($query->getConnection()->getDriverName());
 
-        $query->where(function (Builder $q) use ($patterns, $self): void {
+        $query->where(function (Builder $q) use ($patterns, $self, $escape): void {
             foreach ($self->failedEventSql($patterns) as [$kind, $value]) {
                 $kind === 'exact'
                     ? $q->orWhereRaw('LOWER(event) = LOWER(?)', [$value])
-                    : $q->orWhereRaw("event LIKE ? ESCAPE '\\'", [$value]);
+                    : $q->orWhereRaw("event LIKE ? ESCAPE {$escape}", [$value]);
             }
         });
 
         return $query;
+    }
+
+    /**
+     * The LIKE escape character spelled the way each driver parses it.
+     *
+     * The escaped glob value (`%\_failed`) needs an explicit `ESCAPE` clause
+     * because SQLite has no default escape character, but MySQL/MariaDB parse
+     * string literals with backslash escaping: `'\'` there swallows its own
+     * closing quote and the whole statement dies with a 1064 syntax error. Those
+     * drivers get the doubled form (which still evaluates to one backslash --
+     * also their LIKE default), while SQLite and PostgreSQL (standard
+     * conforming strings on since 9.1) take `'\'` literally.
+     */
+    private function likeEscapeLiteral(string $driver): string
+    {
+        return match ($driver) {
+            'mysql', 'mariadb' => "'\\\\'",
+            default => "'\\'",
+        };
     }
 
     /**

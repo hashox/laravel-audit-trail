@@ -86,7 +86,15 @@ final class RestoreAuditTest extends TestCase
         // (ships it on), the model-history /
         // user-activity routes and the session-state filter-apply POST route
         // (owner decision 2026-12-12) exist, but no restore route.
-        $names = array_keys($this->app['router']->getRoutes()->getRoutesByName());
+        // Scoped to audit-trail.*: the framework's own named routes differ by
+        // Laravel version (Laravel 12 registers storage.local /
+        // storage.local.upload, Laravel 13 does not), so only the package's
+        // surface is comparable across the CI matrix. Same scoping as the other
+        // route-inventory guards.
+        $names = array_values(array_filter(
+            array_keys($this->app['router']->getRoutes()->getRoutesByName()),
+            static fn (string $name): bool => str_starts_with($name, 'audit-trail.'),
+        ));
         sort($names);
         self::assertSame(['audit-trail.asset', 'audit-trail.diff', 'audit-trail.export', 'audit-trail.filters', 'audit-trail.index', 'audit-trail.model-history', 'audit-trail.show', 'audit-trail.user-activity'], $names);
         self::assertNull($this->app['router']->getRoutes()->getByName('audit-trail.restore'));

@@ -569,8 +569,9 @@ final class AuditExportTest extends TestCase
 
         // Structures are JSON-encoded into the cell, so separators and
         // newlines round-trip inside one quoted field instead of spilling.
+        // Object member order is not asserted: MySQL re-sorts JSON keys.
         $decoded = json_decode($rows[1][$column('new_values')], true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame(['title' => '=HYPERLINK("http://evil.test")', 'notes' => "line one\nline two, with comma"], $decoded);
+        $this->assertSameJsonMembers(['title' => '=HYPERLINK("http://evil.test")', 'notes' => "line one\nline two, with comma"], $decoded);
     }
 
     public function test_the_action_refuses_a_disabled_switch_and_an_unsupported_format_directly(): void

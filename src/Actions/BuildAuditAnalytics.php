@@ -347,38 +347,20 @@ final class BuildAuditAnalytics
     {
         $query = $this->widget($base, $tenants);
         $self = $this;
-        // Driver-derived constant, never request data: the ESCAPE clause is SQL
-        // text (a binding cannot carry syntax), so it has to be settled here.
-        $escape = $self->likeEscapeLiteral($query->getConnection()->getDriverName());
 
-        $query->where(function (Builder $q) use ($patterns, $self, $escape): void {
+        $query->where(function (Builder $q) use ($patterns, $self): void {
             foreach ($self->failedEventSql($patterns) as [$kind, $value]) {
                 $kind === 'exact'
                     ? $q->orWhereRaw('LOWER(event) = LOWER(?)', [$value])
-                    : $q->orWhereRaw("event LIKE ? ESCAPE {$escape}", [$value]);
+                    // SQLite has no default LIKE escape character, so the clause is
+                    // mandatory; `!` is used because it is inert inside every
+                    // driver's string literals (a backslash is not -- see
+                    // {@see self::failedEventSql()}).
+                    : $q->orWhereRaw("event LIKE ? ESCAPE '!'", [$value]);
             }
         });
 
         return $query;
-    }
-
-    /**
-     * The LIKE escape character spelled the way each driver parses it.
-     *
-     * The escaped glob value (`%\_failed`) needs an explicit `ESCAPE` clause
-     * because SQLite has no default escape character, but MySQL/MariaDB parse
-     * string literals with backslash escaping: `'\'` there swallows its own
-     * closing quote and the whole statement dies with a 1064 syntax error. Those
-     * drivers get the doubled form (which still evaluates to one backslash --
-     * also their LIKE default), while SQLite and PostgreSQL (standard
-     * conforming strings on since 9.1) take `'\'` literally.
-     */
-    private function likeEscapeLiteral(string $driver): string
-    {
-        return match ($driver) {
-            'mysql', 'mariadb' => "'\\\\'",
-            default => "'\\'",
-        };
     }
 
     /**
@@ -848,9 +830,15 @@ final class BuildAuditAnalytics
      * Translate the policy glob vocabulary to bound SQL predicates: a
      * wildcard-free pattern becomes a case-insensitive equality (LOWER on both
      * sides — SQLite `=` is case-sensitive for non-ASCII-folded text, the
-     * caveat), a glob becomes LIKE with `%`/`_`/`\` escaped first and
+     * caveat), a glob becomes LIKE with `!`/`%`/`_` escaped first and
      * `*`/`?` mapped to `%`/`_` (whole-name anchored by the glob compile in
      * the policy, and by LIKE's full-value match here).
+     *
+     * `!` rather than the SQL-standard backslash is deliberate: a backslash is
+     * consumed as an escape by MySQL/MariaDB string literals and by the
+     * placeholder scanners of pdo_pgsql (version-dependent: it desynchronises
+     * the `?` count and surfaces as HY093 "Invalid parameter number"), so any
+     * spelling that keeps one in the SQL text breaks on some driver.
      *
      * @param  list<string>  $patterns
      * @return list<array{0: string, 1: string}> [kind, value] with kind ∈ {exact, like}
@@ -866,7 +854,11 @@ final class BuildAuditAnalytics
                 continue;
             }
 
-            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $pattern);
+            // Same escape character as the ESCAPE clause in failedEventsQuery:
+            // `!` protects LIKE metacharacters in the configured value, and
+            // unlike a backslash it is inert inside every driver's string
+            // literal and invisible to every placeholder scanner.
+            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $pattern);
             $conditions[] = ['like', str_replace(['*', '?'], ['%', '_'], $escaped)];
         }
 

@@ -12,8 +12,9 @@
 
 <p align="center">
   <img alt="PHP" src="https://img.shields.io/badge/PHP-%5E8.3-777BB4?style=flat-square">
-  <img alt="Laravel" src="https://img.shields.io/badge/Laravel-%5E12%20%7C%20%5E13-FF2D20?style=flat-square">
+  <img alt="Laravel" src="https://img.shields.io/badge/Laravel-%5E11%20%7C%20%5E12%20%7C%20%5E13-FF2D20?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
+  <img alt="Tests" src="https://github.com/hashox/laravel-audit-trail/actions/workflows/tests.yml/badge.svg">
 </p>
 
 ---
@@ -64,7 +65,7 @@ Everything optional is **off by default**. A fresh install only records model li
 | Requirement | Version |
 | --- | --- |
 | PHP | `^8.3` (8.3, 8.4, 8.5) |
-| Laravel | `^12.0` or `^13.0` |
+| Laravel | `^11.0`, `^12.0`, or `^13.0` (11 and 12 are best-effort — see [ADR-0001](docs/adr/0001-support-matrix.md)) |
 | Database | MySQL 8.0/8.4, MariaDB 11.4, PostgreSQL 13/16, or SQLite 3.26+ (JSON column support required) |
 | Frontend | Blade only — no build step |
 
@@ -448,10 +449,36 @@ Capture precedence: explicit `context['tenant_id']` → resolver → the subject
 
 With this on, the dashboard shows a restore control and registers `POST /audit-trail/{audit}/restore` (gated by `permissions.restore`). It covers two shapes:
 
-- **Undo an `updated` change** — revert the changed fields back to the entry's old values.
-- **Un-delete** — clear the trash timestamp on a `deleted` entry whose model uses `SoftDeletes`, and record a `restored` event.
+- **Undo an `updated` change** — revert the changed fields back to the entry's pre-change (`old_values`). The record's current state is verified against the entry's `new_values` baseline; if someone edited the same field after that entry, the restore is **refused with HTTP 409** rather than silently overwriting newer work.
+- **Un-delete** — clear the trash timestamp on a `deleted` entry whose model uses `SoftDeletes`, and record a `restored` event. A hard-deleted (permanently gone) row is refused (422).
 
-`created` entries and hard-deleted rows are refused. The request body must carry `confirm` with exactly the `confirm_phrase`, so a restore can never fire from a stray click.
+`created` entries are also refused — there is no prior state to roll back to.
+
+#### How conflicts are detected
+
+Before writing, the action locks the row (`SELECT … FOR UPDATE` on MySQL/PostgreSQL), re-reads the fields that would be restored, and compares each one against the entry's post-change snapshot through the same serializer that produced the original audit record. If any field has moved, the restore aborts atomically — no partial writes.
+
+#### Transactional safety
+
+The entire operation (conflict check → model write → audit event recording) runs inside a single `DB::transaction()`. If any step fails, everything rolls back; the record is never left in a half-restored state.
+
+#### The rollback itself is audited
+
+Every successful restore writes a new `restored` audit event with `metadata.restored_from` referencing the original log entry (id, event, timestamp, subject). The trail stays append-only — history is never hidden.
+
+#### Field allowlist and sensitive-field protection
+
+Only columns that satisfy **all** of these are restorable:
+- Present in the entry's changed-fields list (or the model's `$fillable`).
+- A real column-shaped name (rejects mutator paths, nested keys).
+- Not the primary key, not `created_at`/`updated_at`.
+- Not excluded or hidden by the `SensitiveFieldPolicy` (the same `exclude_fields`/`hidden_fields` config governs the restore path — a `password` or API token that was never stored can never be written back).
+
+An optional `fields[]` selection on the form narrows the write further (selected-field restore); any requested name outside the approved set rejects the whole restore (422).
+
+#### Authorization
+
+The restore route requires a **separate** Gate ability (`audit-trail.restore` by default) distinct from `audit-trail.view`. This lets you give auditors read access while restricting rollback to senior roles. The route is CSRF-protected POST; guests are always denied (the read-only floor rejects non-safe methods).
 
 ### Export
 

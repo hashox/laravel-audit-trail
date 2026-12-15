@@ -1,0 +1,14 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - src/
+        - config/
+        - routes/
+
+    level: 5
+
+    tmpDir: .phpstan-cache
+
+    checkMissingIterableValueType: true

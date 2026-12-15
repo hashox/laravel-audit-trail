@@ -11,4 +11,6 @@ parameters:
 
     tmpDir: .phpstan-cache
 
-    checkMissingIterableValueType: true
+    # Note: the former checkMissingIterableValueType option was removed in
+    # PHPStan 2 (larastan ^3 pulls PHPStan 2.x) and made this config fail to
+    # load; missing iterable value types are now reported by the level itself.

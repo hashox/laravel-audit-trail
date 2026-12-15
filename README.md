@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="PHP" src="https://img.shields.io/badge/PHP-%5E8.3-777BB4?style=flat-square">
-  <img alt="Laravel" src="https://img.shields.io/badge/Laravel-%5E11%20%7C%20%5E12%20%7C%20%5E13-FF2D20?style=flat-square">
+  <img alt="Laravel" src="https://img.shields.io/badge/Laravel-%5E12%20%7C%20%5E13-FF2D20?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
   <img alt="Tests" src="https://github.com/hashox/laravel-audit-trail/actions/workflows/tests.yml/badge.svg">
 </p>
@@ -65,7 +65,7 @@ Everything optional is **off by default**. A fresh install only records model li
 | Requirement | Version |
 | --- | --- |
 | PHP | `^8.3` (8.3, 8.4, 8.5) |
-| Laravel | `^11.0`, `^12.0`, or `^13.0` (11 and 12 are best-effort — see [ADR-0001](docs/adr/0001-support-matrix.md)) |
+| Laravel | `^12.0` or `^13.0` (12 is best-effort — see [ADR-0001](docs/adr/0001-support-matrix.md)) |
 | Database | MySQL 8.0/8.4, MariaDB 11.4, PostgreSQL 13/16, or SQLite 3.26+ (JSON column support required) |
 | Frontend | Blade only — no build step |
 

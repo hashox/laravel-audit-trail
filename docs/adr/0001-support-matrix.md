@@ -3,7 +3,7 @@
 - **ID:** ADR-0001
 - **Status:** Accepted
 - **Date:** 2026-11-24
-- **Amended:** 2026-12-15 (Laravel 11 added as best-effort; owner request)
+- **Amended:** 2026-12-15 (Laravel 11 was added as best-effort and withdrawn the same day after CI evidence — see §1.1)
 - **Ticket:** AT-001 (Release v1.0, Priority P0)
 - **Source requirements:** src.txt §17 (COMP-1, COMP-2, COMP-3, COMP-4), §20 (TEST-1–TEST-4)
 - **Supersedes / blocks:** blocks package scaffolding (`composer.json` `require` block and CI workflow)
@@ -28,8 +28,8 @@ against laravel.com release notes and the endoflife.date Laravel/PHP trackers.
 
 | Component | Decision | Composer constraint (at scaffolding) |
 | --- | --- | --- |
-| Laravel | **Laravel 13** (latest stable, 13.43.0), **Laravel 12** (previous major), **Laravel 11** (best-effort, EOL upstream) | `"laravel/framework": "^11.0 \|\| ^12.0 \|\| ^13.0"` |
-| PHP | **PHP 8.3, 8.4, 8.5** — the intersection of what all supported Laravel majors run on and what Laravel 13 permits | `"php": "^8.3"` |
+| Laravel | **Laravel 13** (latest stable, 13.43.0) and **Laravel 12** (previous major) | `"laravel/framework": "^12.0 \|\| ^13.0"` |
+| PHP | **PHP 8.3, 8.4, 8.5** — the intersection of what both supported Laravel majors run on and what Laravel 13 permits | `"php": "^8.3"` |
 
 #### 1.1 Laravel pairing (COMP-1)
 
@@ -37,7 +37,7 @@ against laravel.com release notes and the endoflife.date Laravel/PHP trackers.
 | --- | --- | --- | --- | --- |
 | 13 | 17 Mar 2026 | 30 Sep 2027 | 17 Mar 2028 | **Supported — primary**, fully tested |
 | 12 | 24 Feb 2025 | 13 Aug 2026 (ended) | 24 Feb 2027 | **Supported — secondary**, tested per §3 CI matrix; best-effort while under Laravel security fixes |
-| 11 | 12 Mar 2024 | ended 03 Sep 2025 | ended 12 Mar 2026 | **Best-effort** — CI covers it (SQLite × PHP 8.3); no new features target L11 specifically; dropped when incompatibility requires a framework API ≥12 |
+| 11 | 12 Mar 2024 | ended 03 Sep 2025 | ended 12 Mar 2026 | **Unsupported** (EOL) — see the withdrawal note below |
 | ≤ 10 | — | — | — | **Unsupported** (EOL) |
 
 **Bounded decision (COMP-1 "previous actively supported version *if possible*"):**
@@ -47,10 +47,14 @@ is still widely deployed, but it is carried as best-effort: a feature that canno
 on Laravel 12 without significant accommodation will be documented as Laravel 13+ only.
 Laravel 12 support drops at the first package release after 24 Feb 2027.
 
-Laravel 11 reached full EOL on 12 Mar 2026. It is added (amendment 2026-12-15, owner
-request) because no package code uses a Laravel 12+ API and many legacy applications
-still run L11. Support is strictly best-effort: covered on SQLite × PHP 8.3 in CI; no
-new features target L11; dropped the first time a framework API ≥12 is unavoidable.
+Laravel 11 reached full EOL on 12 Mar 2026. It was added as best-effort on 2026-12-15
+(owner request) and **withdrawn the same day**: the v1.1.0 CI run showed the `laravel/framework`
+^11 releases are all blocked by unpatched security advisories (so the dependency cannot even be
+installed by a current Composer), and a forced Laravel 11.57.2 + Testbench 9 run of the full suite
+produced 1 error and 4 failures in the capture failure-semantics area (`AuditCaptureTest`):
+strict mode did not abort the business mutation, the configured logging channel received no report,
+and report mode produced the wrong row/event counts. Per §4, a version is only claimed when its CI
+row is green, so Laravel 11 is unsupported until those semantics are made framework-portable.
 
 #### 1.2 PHP pairing (COMP-2)
 
@@ -75,7 +79,7 @@ this deviation is recorded here rather than silently applied.
 - Laravel 13 + PHP 8.2 (impossible — framework requires ≥ 8.3).
 - PHP 8.6 and any PHP below 8.3 (untested / EOL respectively) — unsupported until
   the §4 policy promotes them.
-- Laravel 10 and older.
+- Laravel 11 and older.
 - SQL Server, Oracle, MongoDB — outside COMP-3's declared database set for v1.0.
 - Any combination not present in the §3 CI matrix is **untested**, and documentation
   must describe it as such — never as "supported".
@@ -108,7 +112,7 @@ table may be documented as "supported" until its job is green**):
 
 | Job axis | Versions |
 | --- | --- |
-| Laravel × PHP | 13 × {8.3, 8.4, 8.5}; 12 × {8.3}; 11 × {8.3} (best-effort) |
+| Laravel × PHP | 13 × {8.3, 8.4, 8.5}; 12 × {8.3} |
 | Database (default `postgres:16` service + matrix over) | MySQL 8.0, MySQL 8.4, MariaDB 11.4, PostgreSQL 13, PostgreSQL 16, SQLite (runner-bundled, JSON1 asserted) |
 | Full cross-product | Laravel 13 × PHP 8.3 × all 6 DBs |
 | Reduced coverage | remaining PHP/Laravel pairings run MySQL 8.4 + SQLite + PostgreSQL 16 only |
